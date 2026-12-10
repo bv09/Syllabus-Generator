@@ -2,11 +2,16 @@
 from pathlib import Path
 import pytest
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "syllabus_template.docx"
-SAMPLE = Path(__file__).resolve().parents[1] / "corpus" / "syllabus_IT3011_mau.docx"
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = ROOT / "templates" / "syllabus_template.docx"
+SAMPLE = next(
+    (p for p in [ROOT / "eval" / "samples" / "syllabus_IT3011_mau.docx",
+                 ROOT / "corpus" / "syllabus_IT3011_mau.docx"] if p.exists()),
+    ROOT / "eval" / "samples" / "syllabus_IT3011_mau.docx",
+)
 
 
-@pytest.mark.skipif(not TEMPLATE.exists(), reason="chưa có template docx")
+@pytest.mark.skipif(not TEMPLATE.exists() or not SAMPLE.exists(), reason="chưa có template hoặc đề cương mẫu")
 def test_render_template(tmp_path):
     from src.ingest_docx import parse_syllabus_docx
     from src.render import build_blueprint_rows

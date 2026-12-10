@@ -93,10 +93,15 @@ class Retriever:
         return sorted(idx, key=lambda i: _cos(qv, self._vec[i]), reverse=True)
 
     def search(self, query: str, k: int = 5, kinds: set[str] | None = None,
-               exclude_course: str | None = None) -> list[Hit]:
+               exclude_course: str | None = None,
+               course: str | None = None,
+               exclude_syllabus_course: str | None = None) -> list[Hit]:
         idx = [i for i, c in enumerate(self.chunks)
                if (kinds is None or c.kind in kinds)
-               and not (exclude_course and c.course and c.course.upper() == exclude_course.upper())]
+               and not (exclude_course and c.course and c.course.upper() == exclude_course.upper())
+               and not (exclude_syllabus_course and c.kind == SYLLABUS
+                        and c.course and c.course.upper() == exclude_syllabus_course.upper())
+               and (course is None or c.course is None or c.course.upper() == course.upper())]
         if not idx:
             return []
         qt = tokenize(query)

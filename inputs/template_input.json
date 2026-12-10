@@ -1,0 +1,85 @@
+{
+  "info": {
+    "title": {
+      "vi": "Tên học phần tiếng Việt",
+      "en": "Course Title in English"
+    },
+    "code": "IT0000",
+    "credits": 3.0,
+    "ects": 4.5,
+    "workload": {
+      "lecture_periods": 30,
+      "exercise_periods": 15,
+      "lab_periods": 15,
+      "self_study_periods": 90
+    },
+    "teaching_methods": [
+      {
+        "vi": "Giảng dạy trực tiếp",
+        "en": "Offline"
+      }
+    ],
+    "relation_to_curriculum": {
+      "vi": "Bắt buộc",
+      "en": "Mandatory course"
+    },
+    "prerequisites": [
+      "IT1110"
+    ],
+    "language_of_instruction": "Tiếng Việt",
+    "semester": 3,
+    "lecturers": [
+      "Tên giảng viên phụ trách"
+    ],
+    "max_group_size": 60
+  },
+  "plos": [
+    "PLO 01",
+    "PLO 02",
+    "PLO 03"
+  ],
+  "num_chapters": 5,
+  "hint": "Tóm tắt ngắn các chủ đề cốt lõi của học phần",
+  "assessments": [
+    {
+      "name": {
+        "vi": "Đánh giá quá trình (Kiểm tra giữa kỳ & Bài tập)",
+        "en": "Continuous assessment (Midterm test & Assignments)"
+      },
+      "weight": 30.0,
+      "timing": {
+        "vi": "Tuần 8-10",
+        "en": "Weeks 8-10"
+      },
+      "methods": [
+        {
+          "vi": "Trắc nghiệm",
+          "en": "Quiz"
+        }
+      ]
+    },
+    {
+      "name": {
+        "vi": "Thi viết cuối kỳ",
+        "en": "Final written examination"
+      },
+      "weight": 70.0,
+      "timing": {
+        "vi": "Tuần 17-19",
+        "en": "Weeks 17-19"
+      },
+      "methods": [
+        {
+          "vi": "Kiểm tra viết",
+          "en": "Written test"
+        }
+      ]
+    }
+  ],
+  "constraints": {
+    "clo_min": 4,
+    "clo_max": 5,
+    "top_level_min": 3,
+    "max_all_clo_chapter_ratio": 0.5
+  }
+}

@@ -4,7 +4,12 @@ import pytest
 import src.rubric
 from src.ingest_docx import parse_syllabus_docx
 
-SAMPLE = Path(__file__).resolve().parents[1] / "corpus" / "syllabus_IT3011_mau.docx"
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = next(
+    (p for p in [ROOT / "eval" / "samples" / "syllabus_IT3011_mau.docx",
+                 ROOT / "corpus" / "syllabus_IT3011_mau.docx"] if p.exists()),
+    ROOT / "eval" / "samples" / "syllabus_IT3011_mau.docx",
+)
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="thiếu đề cương mẫu")
 
 

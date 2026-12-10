@@ -26,7 +26,13 @@
       "timing": {
         "vi": "Tuần 8-10",
         "en": "Weeks 8-10"
-      }
+      },
+      "methods": [
+        {
+          "vi": "Trắc nghiệm",
+          "en": "Quiz"
+        }
+      ]
     },
     {
       "name": {
@@ -37,7 +43,13 @@
       "timing": {
         "vi": "Tuần 17-19",
         "en": "Weeks 17-19"
-      }
+      },
+      "methods": [
+        {
+          "vi": "Kiểm tra viết",
+          "en": "Written test"
+        }
+      ]
     }
   ],
   "constraints": {"clo_min": 3, "clo_max": 5, "top_level_min": 3, "max_all_clo_chapter_ratio": 0.5}

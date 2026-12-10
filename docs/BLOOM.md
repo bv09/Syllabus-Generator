@@ -29,9 +29,9 @@ Một số động từ **không có trong A&K gốc** nhưng dùng phổ biến
 
 ---
 
-## 2. Các Động Từ Mơ Hồ (VAGUE) — Cảnh Báo, Không Chặn
+## 2. Các Động Từ Mơ Hồ Nên Tránh Khi Viết CLO
 
-Hệ thống **không cấm**, nhưng đưa ra **cảnh báo (warn)** với các từ sau khi đặt ở đầu CLO:
+Các từ dưới đây thường quá chung chung hoặc khó đo lường khi đặt ở đầu CLO, giảng viên nên ưu tiên thay bằng động từ cụ thể hơn:
 
 - **`hiểu`**: Là **tên của chính mức nhận thức** (Understand), dùng làm động từ hành động là vòng tròn. A&K khuyến nghị dùng động từ cụ thể: `giải thích`, `mô tả`, `phân loại`, `tóm tắt`. Hệ thống vẫn chấp nhận mức của động từ cụ thể đi kèm ("Hiểu và giải thích" → mức 2 nhờ `giải thích`), nhưng cảnh báo để giảng viên bỏ "hiểu".
 - **`biết` / `know`**: Quá chung chung, không xác định được hành vi đo lường cụ thể.

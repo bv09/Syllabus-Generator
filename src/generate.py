@@ -218,6 +218,10 @@ def stage_assessment(info, clos, hint, c, llm, max_retry, fixed_assessments: lis
                 draft.name = Bi(**fa["name"])
                 draft.weight = float(fa["weight"])
                 draft.timing = Bi(**fa["timing"])
+                if fa.get("methods"):
+                    fixed_m = [Bi(**m) for m in fa["methods"]]
+                    for cv in draft.coverage:
+                        cv.methods = fixed_m
         comps, cells = _to_assessment(o)
         return (rubric.check_weights(comps) + rubric.check_coverage(comps, cells, [x.code for x in clos])
                 + rubric.check_alignment(clos, cells))
@@ -233,23 +237,33 @@ def stage_refs(info, hint, cands: list[rag.Hit], llm, max_retry):
                         "giảng viên cần bổ sung (hệ thống không tự sinh để tránh bịa)."]
     by_id = {h.chunk.id: h.chunk for h in cands}
     lst = "\n".join(f"[{i}] {c.text}" for i, c in by_id.items())
+    ex_id = next(iter(by_id))
     prompt = f"""{_head(info, hint)}
 
 DANH SÁCH TÀI LIỆU ỨNG VIÊN (từ kho của bộ môn):
 {lst}
 
 Chọn id các tài liệu phù hợp: required_ids (1-2 tài liệu chính), recommended_ids (còn lại, nếu phù hợp).
-Chỉ dùng id có trong danh sách; một id không xuất hiện ở cả hai danh sách; để [] nếu không tài liệu nào phù hợp.
+Chỉ dùng CHÍNH XÁC chuỗi id đầy đủ trong ngoặc vuông (ví dụ "{ex_id}"); một id không xuất hiện ở cả hai danh sách; để [] nếu không tài liệu nào phù hợp.
 
 Schema JSON:
 {_schema(StageRefs)}"""
 
+    def _norm_ref(rid: str) -> str:
+        rid = rid.strip().strip("[]")
+        if rid in by_id:
+            return rid
+        matches = [k for k in by_id if k.endswith(f":{rid}")]
+        return matches[0] if len(matches) == 1 else rid
+
     def check(o: StageRefs) -> list[Finding]:
+        o.required_ids = [_norm_ref(i) for i in o.required_ids]
+        o.recommended_ids = [_norm_ref(i) for i in o.recommended_ids]
         fs = []
         allid = [*o.required_ids, *o.recommended_ids]
         bad = [i for i in allid if i not in by_id]
         if bad:
-            fs.append(Finding("ref_id", "error", f"id không có trong danh sách: {bad}"))
+            fs.append(Finding("ref_id", "error", f"id không có trong danh sách {list(by_id)}: {bad}"))
         if len(set(allid)) != len(allid):
             fs.append(Finding("ref_dup", "error", "Một id xuất hiện nhiều lần"))
         return fs
@@ -275,14 +289,14 @@ def generate_syllabus(info: CourseInfo, plos: list[str], n_chapters: int, hint: 
     # Mặc định loại chính đề cương cùng mã học phần khỏi ngữ cảnh để tránh rò rỉ đáp án khi đánh giá.
     excl = exclude_course if exclude_course is not None else info.code
     ctx_hits = (retriever.search(q, k=8, kinds={rag.SYLLABUS, rag.GENERAL, "toc", "plo", "regulation"},
-                                  exclude_course=excl) if retriever else [])
+                                  course=info.code, exclude_syllabus_course=excl) if retriever else [])
     if chapter_suggestions and retriever:
         ch_hits = []
         for ch in chapter_suggestions:
             c_title = ch.get("title") if isinstance(ch, dict) else getattr(ch, "title", "")
             c_src = ch.get("source_pdf") if isinstance(ch, dict) else getattr(ch, "source_pdf", None)
             c_num = ch.get("chapter_num") if isinstance(ch, dict) else getattr(ch, "chapter_num", None)
-            sh = retriever.search(f"{info.title.vi} {c_title}", k=20, kinds={rag.GENERAL})
+            sh = retriever.search(f"{info.title.vi} {c_title}", k=20, kinds={rag.GENERAL}, course=info.code)
             filtered = [h for h in sh if (c_src and h.chunk.meta.get("source_pdf") == c_src)
                         or (c_num is not None and h.chunk.meta.get("chapter") == c_num)]
             ch_hits.extend(filtered[:5] if filtered else sh[:5])
@@ -292,9 +306,10 @@ def generate_syllabus(info: CourseInfo, plos: list[str], n_chapters: int, hint: 
         print(f"[RAG] Đã truy hồi {len(ctx_hits)} đoạn trích làm căn cứ nội dung cho LLM", flush=True)
     ref_hits = []
     if retriever:
-        all_refs = [x for x in retriever.chunks if x.kind == rag.REFERENCE]
+        all_refs = [x for x in retriever.chunks if x.kind == rag.REFERENCE
+                    and (x.course is None or x.course.upper() == info.code.upper())]
         ref_hits = ([rag.Hit(x, 0.0) for x in all_refs] if len(all_refs) <= 10
-                    else retriever.search(q, k=10, kinds={rag.REFERENCE}))
+                    else retriever.search(q, k=10, kinds={rag.REFERENCE}, course=info.code))
     notes: list[str] = []
     if retriever is None:
         notes.append("Không có corpus: toàn bộ nội dung dựa trên kiến thức chung của LLM, chưa được đối chiếu.")

@@ -1,155 +1,181 @@
-# Sinh Đề Cương Học Phần Bằng LLM + RAG + Bloom + Rubric
+# Hệ Thống Sinh Đề Cương Học Phần & Ngân Hàng Đề Thi (LLM + Hybrid RAG + Bloom + Rubric)
 
-Hệ thống sinh đề cương chi tiết học phần tự động từ tài liệu môn học (PDF giáo trình, chuẩn đầu ra PLO, quy chế) kết hợp kiểm soát chất lượng bằng thang nhận thức Bloom và hệ thống Rubric kiểm tra tính đúng đắn.
+Hệ thống tự động biên soạn **đề cương chi tiết học phần song ngữ (Việt – Anh)** theo chuẩn kiểm định (HUST / AUN-QA / ABET) từ giáo trình PDF của bộ môn, kiểm soát chất lượng bằng thang nhận thức Bloom + Rubric xác định + LLM-as-Judge, xuất thẳng sang Word (`.docx`), và sinh **ngân hàng câu hỏi Trắc nghiệm giữa kỳ & Kiểm tra viết cuối kỳ** bằng tiếng Việt.
 
 ---
 
-## 1. Bài Toán & Giải Pháp
+## 1. Tính Năng Chính
 
-- **Vấn đề:** Giảng viên thường mất nhiều thời gian biên soạn đề cương chi tiết theo chuẩn kiểm định (AUN-QA, ABET), dễ mắc lỗi không tương thích giữa mức độ CLO và phương pháp đánh giá (constructive alignment), hoặc LLM tự sinh (bịa) tài liệu tham khảo không có trong thư viện trường.
-- **Giải pháp:**
-  - **Inference-time RAG:** Truy hồi nội dung từ kho tài liệu PDF/văn bản thực tế của bộ môn; không fine-tune.
-  - **Kiểm soát Bloom bằng code:** Tự động gán mức nhận thức (Anderson & Krathwohl 2001) và kiểm tra "trần" nhận thức của phương pháp đánh giá hoàn toàn bằng thuật toán xác định.
-  - **Tài liệu tham khảo thực 100%:** Chỉ cho phép chọn tài liệu theo ID có trong corpus; không tự bịa thông tin.
+- **Inference-time Hybrid RAG (không fine-tune):** Kết hợp BM25 (tách âm tiết + bigram tiếng Việt) và Dense Cosine Embedding (qua Ollama hoặc OpenAI-compatible API) bằng Reciprocal Rank Fusion ($k=60$). Tự động phân lập tài liệu theo mã học phần (`course`) và loại bỏ đề cương mẫu cùng mã môn để chống rò rỉ đáp án.
+- **Kiểm soát Bloom & Rubric xác định:** Tự động suy ra `bloom_level` từ động từ CLO theo Anderson & Krathwohl (2001), kiểm tra 9 tiêu chí xác định (`S1–S5`, `B1–B3`, `G1`), và retry kèm phản hồi lỗi cụ thể nếu vi phạm.
+- **Khóa cứng trường quản lý & ma trận đánh giá:** Các trường đào tạo (`code`, `credits`, `workload`, `plos`, `assessments[].name/weight/timing/methods`) được lấy trực tiếp từ `inputs/<MÃ>.json`, không để LLM tự suy diễn.
+- **Không bịa tài liệu tham khảo:** Chỉ cho phép chọn `required_readings` / `recommended_readings` theo ID có thật trong `corpus/<MÃ>/ref/` (hoặc `_shared/`); nếu trống thì để `[]` và ghi cảnh báo vào `notes`.
+- **LLM-as-Judge đối chiếu đề cương mẫu:** Hỗ trợ tách provider/model riêng cho Judge (`LLM_JUDGE_BASE_URL`, `LLM_JUDGE_MODEL`) và đối chiếu trực tiếp với đề cương mẫu `.docx` đặt ngoài `corpus/` tại `eval/samples/`.
+- **Xuất Word tự động & Sinh đề thi theo ma trận:**
+  - Xuất đề cương sang `.docx` từ `templates/syllabus_template.docx`.
+  - Sinh **Quiz giữa kỳ** (giới hạn nửa đầu học phần, đảo đều đáp án A/B/C/D) và **Kiểm tra viết cuối kỳ** (phủ toàn bộ kỳ, dồn trọng số vào các chương trọng tâm), tự chọn phong cách câu vận dụng theo đặc thù môn (`math`, `code`, `design`) và xuất ra `.docx` tiếng Việt.
 
 ---
 
 ## 2. Kiến Trúc Hệ Thống
 
 ```
-inputs/<MÃ>.json + data/*.pdf
+inputs/<MÃ>.json (+ tùy chọn --pdfs)
         │
-        ▼
-   pdf_ingest.py ──▶ corpus/<MÃ>/books/ (gợi ý chương từ bookmark/tên file)
+        ▼  pdf_ingest.py ──▶ corpus/<MÃ>/books/ (gợi ý chương từ bookmark/tên file)
+  rag.py (BM25 + Dense Cosine, RRF k=60, lọc theo mã học phần)
         │
-        ▼
-  RAG Retriever ──▶ A: Mô tả + CLO  ──▶ Validator (rubric.py) ──▶ Retry nếu lỗi
-  (BM25 + Dense)        │
-                        ▼
-                    B: Các chương   ──▶ Truy hồi theo chương + post-filter
-                        │
-                        ▼
-                    C: Đánh giá     ──▶ Tự dựng Blueprint ma trận bằng code
-                        │
-                        ▼
-                    D: Tài liệu     ──▶ Chỉ CHỌN ID từ corpus (kind=reference)
-                        │
-                        ▼
-                  Syllabus JSON ──▶ render.py ──▶ Đề cương Word (.docx)
+        ▼  generate.py (4 giai đoạn + validator rubric.py + retry khi lỗi)
+        ├─ A. Mô tả & CLO   ──▶ bloom.py gán bloom_level bằng code
+        ├─ B. Các chương     ──▶ truy hồi theo chương + gắn sources
+        ├─ C. Đánh giá       ──▶ khóa cứng name/weight/timing/methods + dựng blueprint
+        └─ D. Tài liệu       ──▶ chỉ CHỌN ID từ corpus (kind=reference)
+        │
+        ├──▶ outputs/<MÃ>/<MÃ>.json
+        │       ├──▶ render.py (+ templates/syllabus_template.docx) ──▶ <MÃ>.docx
+        │       ├──▶ eval_with_sample.py (+ eval/samples/<MÃ>_mau.docx) ──▶ *.report.json
+        │       └──▶ gen_exam.py (+ RAG) ──▶ <MÃ>_exam.json, <MÃ>_quiz.docx, <MÃ>_written.docx
 ```
 
 ---
 
-## 3. Cài Đặt & Sử Dụng
+## 3. Cài Đặt & Cấu Hình `.env`
 
 ### Cài đặt môi trường
-```bash
+```powershell
 python -m venv .venv
-source .venv/bin/activate  # Hoặc .venv\Scripts\activate trên Windows
-pip install -r requirements.txt  # Hoặc pip install pypdf docxtpl openai python-dotenv pydantic pytest
+.\.venv\Scripts\Activate.ps1   # Linux/macOS: source .venv/bin/activate
+pip install pypdf python-docx docxtpl openai python-dotenv pydantic pytest
 ```
 
-Tạo file `.env`:
+### Cấu hình biến môi trường (`.env`)
 ```env
-LLM_API_KEY=your_api_key_here
-LLM_MODEL=       
-LLM_JUDGE_MODEL=   # model chấm điểm (nên khác model sinh)
-LLM_EMBED_MODEL=   # tuỳ chọn: bật dense hybrid retrieval
+# 1. Model sinh nội dung (Google AI Studio / Groq / OpenRouter / OpenAI-compatible)
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+LLM_API_KEY=your_generation_api_key
+LLM_MODEL=gemini-2.5-flash
+LLM_JSON_MODE=1          # tùy chọn: bật response_format=json_object nếu provider hỗ trợ
+LLM_TIMEOUT=120
+
+# 2. Model chấm điểm LLM-Judge (nên KHÁC họ model sinh; bỏ trống URL/KEY nếu dùng chung provider)
+LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1
+LLM_JUDGE_API_KEY=your_judge_api_key
+LLM_JUDGE_MODEL=openai/gpt-oss-120b
+
+# 3. Embedding cho Hybrid RAG (tùy chọn; bỏ trống nếu chỉ dùng BM25)
+LLM_EMBED_BASE_URL=http://localhost:11434/v1
+LLM_EMBED_MODEL=bge-m3
+# LLM_EMBED_API_KEY=ollama
 ```
 
-### Chạy hệ thống
-```bash
-# 1. Sinh đề cương và nạp PDF giáo trình của môn:
-python src/main.py inputs/it3011.json --pdfs path/to/chapter_pdfs/ --corpus corpus --evaluate
-
-# 2. Đánh giá chất lượng truy hồi RAG trên tập benchmark gold:
-python src/eval_retrieval.py --corpus corpus --gold eval/gold/queries.jsonl --syllabus outputs/IT3011.json
-
-# 3. Xuất đề cương sang Word (yêu cầu có templates/syllabus_template.docx):
-python src/render.py outputs/IT3011.json templates/syllabus_template.docx outputs/IT3011.docx
-
-# 4. Chạy toàn bộ kiểm thử tự động:
-pytest -v
+Kiểm tra nhanh kết nối API và danh sách model khả dụng:
+```powershell
+python check_models.py
 ```
 
 ---
 
-## 4. Cấu Trúc Thư Mục
+## 4. Hướng Dẫn Sử Dụng
+
+### Bước 1: Chuẩn bị cấu hình môn học
+Copy file mẫu [`inputs/template_input.json`](inputs/template_input.json) thành `inputs/<MÃ>.json` và điền thông tin học phần, danh mục `plos`, số chương `num_chapters`, và cơ cấu `assessments` (có thể khóa sẵn `"methods"` như `Trắc nghiệm / Quiz` và `Kiểm tra viết / Written test`).
+
+Đặt giáo trình PDF vào `corpus/<MÃ>/books/` (hoặc truyền `--pdfs` khi chạy) và danh mục tài liệu tham khảo (mỗi dòng 1 tài liệu) vào `corpus/<MÃ>/ref/`.
+
+### Bước 2: Sinh đề cương + xuất Word + chấm điểm
+```powershell
+# Sinh đề cương, tự xuất .docx, chấm Rubric + LLM-judge đối chiếu file mẫu
+python src/main.py inputs/IT4172.json --corpus corpus --evaluate --judge --sample eval/samples/IT4172_mau.docx
+
+# Hoặc kèm nạp PDF từ thư mục ngoài vào corpus/<MÃ>/books/
+python src/main.py inputs/IT3170.json --pdfs path/to/pdfs/ --corpus corpus --evaluate
+```
+Kết quả được lưu tại `outputs/<MÃ>/` gồm `<MÃ>.json`, `<MÃ>.docx` và `<MÃ>.report.json`.
+
+### Bước 3: Chấm điểm lại đề cương có sẵn (không sinh lại)
+```powershell
+# Chấm Rubric + LLM-judge đối chiếu đề cương mẫu ngoài corpus
+python src/eval_with_sample.py outputs/IT4172/IT4172.json --sample eval/samples/IT4172_mau.docx --plos "PLO 01,PLO 02,PLO 03" --chapters 4 --corpus corpus
+
+# Chấm không dùng file mẫu (chỉ Rubric hoặc kèm --judge dùng corpus)
+python src/evaluate.py outputs/IT4172/IT4172.json --plos "PLO 01,PLO 02,PLO 03" --chapters 4 --corpus corpus --judge
+```
+
+### Bước 4: Sinh bộ câu hỏi Trắc nghiệm (Quiz) & Tự luận cuối kỳ (tiếng Việt, `.docx`)
+```powershell
+# Mặc định: 50 câu Quiz giữa kỳ (nửa đầu chương), 10 câu Tự luận cuối kỳ (phủ cả kỳ, dồn chương trọng tâm)
+python src/gen_exam.py outputs/IT4172/IT4172.json --corpus corpus --quiz 50 --written 10
+
+# Tùy chỉnh kích thước batch (khuyên dùng 8-10 nếu chạy free tier Groq), phong cách hoặc tắt dense
+python src/gen_exam.py outputs/IT3170/IT3170.json --corpus corpus --batch-size 10 --style code --focus "ưu tiên đọc hiểu code C++ và đánh giá độ phức tạp"
+```
+Các cờ chính của `src/gen_exam.py`:
+- `--quiz` *(mặc định `50`)*, `--written` *(mặc định `10`)*, `--batch-size` *(mặc định `15`)*
+- `--style {auto,math,code,design}` *(mặc định `auto` tự nhận diện theo môn)*
+- `--focus "..."`: hướng dẫn trọng tâm bổ sung từ giảng viên
+- `--quiz-applied-ratio` *(mặc định `0.5`)*, `--written-applied-ratio` *(mặc định `0.8`)*: tỉ lệ khuyến nghị câu vận dụng
+- `--no-dense`: chỉ dùng BM25, không gọi model embedding
+
+Kết quả lưu tại `outputs/<MÃ>/`: `<MÃ>_exam.json`, `<MÃ>_quiz.docx`, `<MÃ>_written.docx`.
+
+### Bước 5: Xuất lại Word thủ công & Chạy kiểm thử
+```powershell
+# Render lại .docx từ JSON đề cương
+python src/render.py outputs/IT4172/IT4172.json templates/syllabus_template.docx outputs/IT4172/IT4172.docx
+
+# Chạy toàn bộ unit tests
+python -m pytest -v
+```
+
+---
+
+## 5. Cấu Trúc Thư Mục
 
 ```
 syllabus-gen/
-├── corpus/                      # Kho tài liệu RAG
-│   ├── _shared/                 # Chuẩn đầu ra PLO, quy chế chung
-│   │   ├── plo/
-│   │   └── reg/
-│   ├── _syllabus/               # Đề cương cũ các môn khác làm tham khảo
-│   └── <MÃ_MÔN>/               # Tài liệu riêng từng môn (tích lũy dần)
-│       ├── ref/                 # Danh mục tài liệu tham khảo (mỗi dòng 1 cuốn)
-│       ├── toc/                 # Mục lục giáo trình
-│       └── books/               # PDF giáo trình theo chương (kèm metadata)
-├── eval/
-│   └── gold/
-│       └── queries.jsonl        # Tập query chuẩn do con người gán nhãn
+├── corpus/                         # Kho tài liệu RAG
+│   ├── _shared/                    # Tài liệu dùng chung (plo/, reg/)
+│   └── <MÃ_MÔN>/                   # Tài liệu riêng từng môn (IT4172/, IT3170/...)
+│       ├── books/                  # PDF giáo trình / slide bài giảng
+│       ├── ref/                    # Danh mục tài liệu tham khảo (mỗi dòng 1 cuốn)
+│       └── toc/                    # Mục lục giáo trình (tùy chọn)
 ├── docs/
-│   ├── BLOOM.md                 # Hướng dẫn động từ Bloom & CLO mẫu
-│   └── EVALUATION.md            # Phương pháp đo Hits@k, MRR, Traceability
-├── inputs/                      # Cấu hình môn học điền tay (inputs/it3011.json)
-├── outputs/                     # Đề cương JSON và báo cáo đánh giá
-├── templates/                   # Mẫu Word (.docx) do nhà trường cấp
+│   ├── BLOOM.md                    # Bảng động từ Bloom & hướng dẫn viết CLO
+│   └── EVALUATION.md               # Chi tiết Rubric xác định & LLM-as-Judge
+├── eval/
+│   └── samples/                    # Đề cương mẫu .docx để Judge đối chiếu (nằm ngoài corpus)
+├── inputs/                         # Cấu hình đầu vào theo môn (IT4172.json, IT3170.json, template_input.json)
+├── outputs/<MÃ_MÔN>/               # Đề cương JSON/DOCX, báo cáo chấm điểm, bộ đề thi Quiz/Tự luận
+├── templates/
+│   └── syllabus_template.docx      # Template Word để docxtpl điền đề cương
 ├── src/
-│   ├── bloom.py                 # Từ điển Bloom và luật trần nhận thức
-│   ├── bloom_extra.py           # Tập từ mơ hồ (VAGUE) - cảnh báo, không chặn
-│   ├── eval_retrieval.py        # Đo Hits@k, Recall@k, MRR, Citation Traceability
-│   ├── evaluate.py              # Đánh giá đề cương bằng Rubric + LLM-judge
-│   ├── generate.py              # Điều phối 4 giai đoạn sinh đề cương
-│   ├── ingest_docx.py           # Đọc đề cương mẫu docx thành Syllabus object
-│   ├── judge.py                 # LLM-as-judge chấm các tiêu chí định tính
-│   ├── llm.py                   # Lớp bọc gọi LLM API tương thích OpenAI
-│   ├── main.py                  # Điểm khởi chạy CLI chính
-│   ├── pdf_ingest.py            # Nạp PDF, phát hiện chương từ bookmark/tên file
-│   ├── prompts.py               # Gom tập trung prompts 4 giai đoạn
-│   ├── rag.py                   # Retriever BM25 + Cosine Fusion brute-force
-│   ├── render.py                # Điền dữ liệu vào template docx
-│   ├── rubric.py                # 9 tiêu chí rubric xác định (S1-S5, B1-B3, G1)
-│   └── schema.py                # Khai báo schema Pydantic song ngữ
-└── tests/                       # Bộ kiểm thử tự động pytest
+│   ├── main.py                     # CLI điều phối nạp PDF -> sinh đề cương -> xuất Word -> chấm điểm
+│   ├── generate.py                 # Pipeline sinh đề cương 4 giai đoạn kèm validator & retry
+│   ├── gen_exam.py                 # Sinh bộ câu hỏi Trắc nghiệm & Tự luận theo ma trận + RAG -> .docx
+│   ├── prompts.py                  # Prompt 4 giai đoạn sinh đề cương
+│   ├── rag.py                      # Hybrid Retriever (BM25 + Dense Cosine RRF) & phân lập theo môn
+│   ├── pdf_ingest.py               # Nạp PDF vào corpus, phát hiện scan & bookmark chương
+│   ├── bloom.py                    # Từ điển động từ Bloom A&K 2001 & trần phương pháp đánh giá
+│   ├── rubric.py                   # 9 tiêu chí xác định (S1-S5, B1-B3, G1) & tổng hợp điểm
+│   ├── judge.py                    # LLM-as-Judge chấm L1-L3 theo anchors
+│   ├── evaluate.py                 # CLI chấm đề cương bằng Rubric + LLM-judge (ngữ cảnh corpus)
+│   ├── eval_with_sample.py         # CLI chấm đề cương bằng Rubric + LLM-judge đối chiếu đề cương mẫu
+│   ├── ingest_docx.py              # Parse đề cương mẫu .docx -> Syllabus object
+│   ├── render.py                   # Render Syllabus JSON -> Word (.docx)
+│   ├── llm.py                      # Wrapper OpenAI-compatible (tách client sinh / judge / embedding)
+│   └── schema.py                   # Schema Pydantic song ngữ
+├── tests/                          # Bộ kiểm thử tự động pytest
+├── check_models.py                 # Script kiểm tra kết nối API & model trong .env
+├── AGENTS.md                       # Nguyên tắc bất biến & lệnh vận hành cho AI agents
+└── README.md
 ```
 
 ---
 
-## 5. Ước Tính Chi Phí & Số Lần Gọi LLM (Free-Tier Friendly)
+## 6. Tóm Tắt Rubric Đánh Giá
 
-Hệ thống được thiết kế tối ưu cho gói miễn phí (Free Tier như Google AI Studio, Groq, hoặc GitHub Models):
-
-| Giai đoạn | Số lần gọi LLM | Mục đích | Cơ chế fallback nếu lỗi |
-|---|:---:|---|---|
-| **A: Mô tả & CLO** | 1 | Sinh mô tả môn học và danh sách CLO | Tối đa 3 lần retry kèm phản hồi lỗi cụ thể |
-| **B: Các chương** | 1 | Sinh mục con (topics) và hoạt động dạy học | Cấu trúc chương lấy từ PDF, không để LLM bịa |
-| **C: Đánh giá** | 1 | Thiết kế thành phần và phương pháp đánh giá | Tối đa 3 lần retry nếu lệch tổng 100% |
-| **D: Tài liệu** | 1 | Chọn ID tài liệu phù hợp từ corpus | Chỉ chọn từ danh sách có sẵn; 0 nếu trống |
-| **LLM-Judge** *(tuỳ chọn)*| 1 | Hội đồng AI chấm 3 tiêu chí L1-L3 | Chỉ chạy khi có cờ `--judge` |
-
-- **Tổng số lần gọi LLM trong điều kiện bình thường:** **4 lần** (5 lần nếu bật judge).
-- **Trường hợp xấu nhất (mọi giai đoạn đều retry tối đa):** ~12 - 14 lần gọi.
-- **Tiêu thụ token trung bình:** ~3.000 - 6.000 prompt tokens và ~1.500 completion tokens cho toàn bộ 1 môn học.
-
----
-
-## 6. Trạng Thái Hiện Tại (Đã Kiểm Chứng vs Chưa Kiểm Chứng)
-
-### Đã kiểm chứng thực tế (100% pass unit tests)
-- [x] Parser PDF tự động, trích xuất cấu trúc chương từ bookmarks (outline) và tên file.
-- [x] Phát hiện file scan (trang text rỗng) và báo cáo tình trạng PDF.
-- [x] Phân loại corpus theo thư mục con `corpus/<MÃ>/{ref,toc,books}` và phân lập không rò rỉ giữa các môn.
-- [x] RAG BM25 + Cosine Brute-force kết hợp Reciprocal Rank Fusion ($k=60$).
-- [x] Gán metadata `chapter` và `source_pdf` cho các đoạn trích.
-- [x] Bộ cảnh báo từ mơ hồ `bloom_extra.py` (cảnh báo: "biết", "nắm được", "appreciate", "know").
-- [x] Tập trung hóa prompt 4 giai đoạn vào `prompts.py`.
-- [x] 9 tiêu chí Rubric xác định (S1-S5, B1-B3, G1) và parser đề cương mẫu docx IT3011.
-- [x] Đo lường Hits@k, Recall@k, MRR và Citation Traceability (`eval_retrieval.py`).
-- [x] Bộ test pipeline mô phỏng LLM giả (Mock) kiểm tra cơ chế tự sửa lỗi khi vi phạm rubric.
-
-### Chưa kiểm chứng / Cần dữ liệu thực
-- [ ] Chạy thực tế với API key thật trên một tập môn học lớn (hiện tại test hoàn toàn bằng LLM Mock để tiết kiệm quota).
-- [ ] Render Word qua `render.py` với file mẫu thật (đang chờ file mẫu từ người dùng tại `templates/`).
-- [ ] Đánh dấu tập gold queries lớn ($n \ge 30$) trên các file PDF bài giảng thực tế để có kết luận thống kê mạnh mẽ.
+- **9 tiêu chí xác định (75 điểm, tính 100% bằng code — xem [`docs/EVALUATION.md`](docs/EVALUATION.md)):**
+  - **Cấu trúc:** `S1` (cổng chặn) tổng tỉ trọng = 100%; `S2` (cổng chặn) ma trận phủ đủ CLO; `S3` (cổng chặn) đánh số & ánh xạ chương–CLO hợp lệ; `S4` (cổng chặn) liên kết PLO hợp lệ; `S5` đủ song ngữ Việt – Anh.
+  - **Bloom:** `B1` (cổng chặn) động từ Bloom đo được & nhất quán Việt – Anh; `B2` tiến triển nhận thức giữa các CLO; `B3` trần phương pháp đánh giá đủ cao cho mức CLO.
+  - **Nguồn gốc:** `G1` (cổng chặn) 100% tài liệu tham khảo truy xuất được từ `corpus/`.
+- **3 tiêu chí định tính LLM-as-Judge (25 điểm):** `L1` nội dung chương; `L2` chất lượng CLO; `L3` mạch sư phạm & khối lượng.

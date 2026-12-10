@@ -24,3 +24,15 @@ def test_kind_filter_and_course_exclusion():
 def test_dense_fusion_runs_with_fake_embedder():
     fake = lambda texts: [[float(len(t) % 7), 1.0] for t in texts]
     assert make().__class__(make().chunks, embed_fn=fake).search("sắp xếp", k=2)
+
+
+def test_course_filter_keeps_own_books_excludes_own_syllabus_and_other_courses():
+    r = Retriever([
+        Chunk("b4172:0", "Xử lý tín hiệu rời rạc biến đổi Z", src.rag.GENERAL, "book.pdf", course="IT4172"),
+        Chunk("s4172:0", "Xử lý tín hiệu rời rạc đề cương mẫu", src.rag.SYLLABUS, "mau.docx", course="IT4172"),
+        Chunk("plo:0", "Xử lý tín hiệu chuẩn đầu ra PLO 01", "plo", "plo.txt", course=None),
+        Chunk("b3011:0", "Xử lý tín hiệu cấu trúc dữ liệu", src.rag.GENERAL, "dsa.pdf", course="IT3011"),
+    ])
+    hits = r.search("Xử lý tín hiệu", k=10, course="IT4172", exclude_syllabus_course="IT4172")
+    ids = {h.chunk.id for h in hits}
+    assert ids == {"b4172:0", "plo:0"}
