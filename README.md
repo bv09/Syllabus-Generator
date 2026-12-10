@@ -166,7 +166,6 @@ syllabus-gen/
 │   └── schema.py                   # Schema Pydantic song ngữ
 ├── tests/                          # Bộ kiểm thử tự động pytest
 ├── check_models.py                 # Script kiểm tra kết nối API & model trong .env
-├── AGENTS.md                       # Nguyên tắc bất biến & lệnh vận hành cho AI agents
 └── README.md
 ```
 
