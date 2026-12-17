@@ -1,0 +1,3 @@
+Quy chế đào tạo đại học chính quy (ĐHBK Hà Nội):
+Mỗi học phần phải xác định rõ chuẩn đầu ra học phần (CLO) đo lường được theo thang nhận thức Bloom và ánh xạ với chuẩn đầu ra chương trình đào tạo (PLO).
+Tài liệu tham khảo bắt buộc phải có sẵn trong thư viện hoặc kho học liệu của bộ môn.

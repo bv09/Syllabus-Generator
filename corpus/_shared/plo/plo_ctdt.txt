@@ -1,0 +1,3 @@
+PLO 01: Vận dụng kiến thức toán học, khoa học tự nhiên và kiến thức cơ sở ngành để giải quyết vấn đề kỹ thuật.
+PLO 02: Phân tích, thiết kế và triển khai các hệ thống/thuật toán đáp ứng yêu cầu thực tế.
+PLO 03: Giao tiếp hiệu quả và làm việc nhóm trong môi trường kỹ thuật.

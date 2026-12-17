@@ -25,7 +25,7 @@ def method_ceiling_table() -> str:
 
 SYSTEM = """Bạn là giảng viên đại học có kinh nghiệm viết đề cương chi tiết học phần.
 Chỉ trả về MỘT đối tượng JSON hợp lệ theo schema. Không giải thích, không markdown.
-Mọi trường kiểu {vi, en} phải có cả tiếng Việt và tiếng Anh. Nội dung là văn bản thuần.
+Mọi trường kiểu {vi, en} phải có cả tiếng Việt và tiếng Anh. Nội dung là văn bản thuần; không dùng cú pháp LaTeX có dấu '\\' (như \\omega, \\sum), hãy viết ký hiệu toán bằng Unicode/chữ thường (như ω, π, H(z), x[n]).
 Chỉ dùng thông tin trong NGỮ CẢNH khi nêu tên sách, tên chương, quy định; không bịa."""
 
 
@@ -51,7 +51,9 @@ Schema JSON:
 {schema_json}"""
 
 
-def prompt_chapters(head: str, clo_txt: str, ctx: str, n: int, schema_json: str) -> str:
+def prompt_chapters(head: str, clo_txt: str, ctx: str, n: int, schema_json: str,
+                    clo_codes: list[str] | None = None) -> str:
+    codes_hint = str(clo_codes) if clo_codes else "danh sách CLO ở trên"
     return f"""{head}
 
 CLO đã chốt:
@@ -60,12 +62,13 @@ CLO đã chốt:
 NGỮ CẢNH:
 {ctx}
 
-Viết ĐÚNG {n} chương, đánh số từ 1, mỗi chương có title, topics (4-6 mục) và activities (song ngữ).
-Quy tắc:
-- clo_codes của chương = các CLO mà chương đó THỰC SỰ phát triển (thường 1-3). Mỗi CLO phải được
-  ít nhất một chương phát triển. KHÔNG gắn mọi chương với mọi CLO.
+Viết ĐÚNG {n} chương, đánh số từ 1, mỗi chương có title, topics (5-7 mục) và activities (song ngữ).
+Quy tắc bắt buộc (nhằm đảm bảo độ sâu học thuật và mạch sư phạm):
+- Mỗi chương PHẢI có 5-7 tiểu mục (topics) cụ thể, nêu rõ tên thuật toán, khái niệm chuyên sâu, phép biến đổi/công thức, phương pháp thiết kế hoặc kỹ thuật cài đặt bám sát NGỮ CẢNH; TRÁNH viết mục chung chung mơ hồ (như "Giới thiệu chung", "Ứng dụng", "Bài tập").
+- Bao phủ ĐẦY ĐỦ phạm vi học phần trong Gợi ý nội dung và NGỮ CẢNH (đặc biệt mục lục toc nếu có). Nếu số chủ đề lớn hơn {n} chương thì nhóm các chủ đề liên quan một cách hợp lý, KHÔNG bỏ sót chủ đề cốt lõi.
+- Sắp xếp chương theo logic sư phạm (nền tảng → công cụ/thuật toán → phân tích → thiết kế/ứng dụng) và phân bổ nội dung cân đối giữa các chương phù hợp với tổng số tiết LT/BT/TN (tránh dồn quá tải vào một chương trong khi chương khác quá mỏng).
+- BẮT BUỘC: Mỗi chương PHẢI có 1-3 mã CLO trong clo_codes (chỉ chọn trong {codes_hint}), TUYỆT ĐỐI KHÔNG để mảng rỗng []. Mỗi CLO phải được ít nhất một chương phát triển và KHÔNG gắn mọi chương với mọi CLO.
 - sources = id các đoạn NGỮ CẢNH bạn dựa vào (ví dụ "abc:3"); để [] nếu dùng kiến thức chung.
-- Thứ tự chương theo logic sư phạm (khái niệm nền trước, ứng dụng sau).
 
 Schema JSON:
 {schema_json}"""

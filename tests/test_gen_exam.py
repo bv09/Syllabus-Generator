@@ -230,10 +230,23 @@ def test_detect_exam_style():
     s_math.clos[2].description = Bi(vi="Cài đặt giải thuật FFT và bộ lọc số", en="Implement FFT algorithm and digital filters")
     assert detect_exam_style(s_math) == "math"
 
-    s_code = _sample_syllabus()
-    s_code.info.title = Bi(vi="Cấu trúc dữ liệu và giải thuật", en="Data Structures and Algorithms")
-    s_code.description = Bi(vi="Cài đặt danh sách, cây và đồ thị", en="Implement lists, trees and graphs")
-    assert detect_exam_style(s_code) == "code"
+    # "Thuật toán ứng dụng" không được nhầm chữ "toán" sang math
+    s_algo = _sample_syllabus()
+    s_algo.info.title = Bi(vi="Thuật toán ứng dụng", en="Applied Algorithms")
+    s_algo.description = Bi(
+        vi="Trang bị cấu trúc dữ liệu, tham lam, chia để trị và quy hoạch động.",
+        en="Covers data structures, greedy, divide and conquer, dynamic programming.",
+    )
+    assert detect_exam_style(s_algo) == "code"
+
+    # Tên môn chung chung -> ưu tiên đọc mô tả môn học
+    s_desc = _sample_syllabus()
+    s_desc.info.title = Bi(vi="Chuyên đề công nghệ thông tin", en="IT Special Topics")
+    s_desc.description = Bi(
+        vi="Thiết kế cơ sở dữ liệu quan hệ, chuẩn hóa dữ liệu và tối ưu truy vấn SQL.",
+        en="Relational database design, normalization and SQL optimization.",
+    )
+    assert detect_exam_style(s_desc) == "design"
 
 
 def test_applied_ratio_triggers_retry_and_shuffles_answers():
@@ -289,6 +302,25 @@ def test_remember_heavy_batch_triggers_retry():
     pack = generate_exam(s, retriever=None, n_quiz=8, n_written=0, llm=fake, max_quiz_batch=4)
     assert "remember" in fake.prompts[1]
     assert len(pack.quiz) == 8
+
+
+def test_high_clo_easy_question_triggers_retry():
+    s = _sample_syllabus()
+    # Ch.1-2 đều gắn CLO3 (apply) hoặc CLO4 (analyze)
+    s.chapters[0].clo_codes = ["CLO3"]
+    s.chapters[1].clo_codes = ["CLO4"]
+    s.blueprint[0].clo_code = "CLO3"
+    s.blueprint[1].clo_code = "CLO4"
+    s.chapters[1].clo_codes = ["CLO4"]
+    # Batch 1 gắn CLO4 (analyze) nhưng lại sinh câu dễ (theory + understand)
+    too_easy = {"questions": [_quiz_item(i, 2, "CLO4", qtype="theory", bloom_level="understand") for i in range(1, 3)]}
+    hard_q4 = {"questions": [_quiz_item(i, 2, "CLO4", qtype="applied", bloom_level="analyze") for i in range(1, 3)]}
+    hard_q3 = {"questions": [_quiz_item(i, 1, "CLO3", qtype="applied", bloom_level="apply") for i in range(3, 5)]}
+    fake = FakeExamLLM([hard_q3, too_easy, hard_q4])
+
+    pack = generate_exam(s, retriever=None, n_quiz=4, n_written=0, llm=fake, max_quiz_batch=4)
+    assert any("CLO4" in p and "quá dễ" in p for p in fake.prompts)
+    assert len(pack.quiz) == 4
 
 
 def test_soft_applied_warning_accepts_best_batch_without_crashing():

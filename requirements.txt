@@ -1,0 +1,16 @@
+# Core RAG, LLM & Document Generation
+openai>=1.0.0
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+pypdf>=4.0.0
+python-docx>=1.1.0
+docxtpl>=0.18.0
+
+# Web Studio (FastAPI REST API)
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+
+# Testing
+pytest>=8.0.0
+httpx>=0.27.0

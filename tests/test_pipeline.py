@@ -145,6 +145,35 @@ def test_stage_refs_normalizes_short_ids_and_rejects_unknown():
     assert notes == []
 
 
+def test_generate_prioritizes_own_toc_and_uses_prompt_chapters():
+    r = Retriever([
+        Chunk("toc_xx:0", "Mục lục đầy đủ: Tham lam, Chia để trị, Quy hoạch động", "toc", "toc.txt", course="XX101"),
+        Chunk("toc_other:0", "Mục lục môn khác: Mạng TCP/IP", "toc", "toc.txt", course="OTHER"),
+        Chunk("book_xx:0", "Nội dung chi tiết ngăn xếp hàng đợi", rag.GENERAL, "book.pdf", course="XX101"),
+    ])
+    fake = Fake([GOOD_CLO, CH, AS_OK])
+    generate.generate_syllabus(INFO, PLOS, 4, "thuật toán", retriever=r, llm=fake)
+    assert "[toc_xx:0]" in fake.prompts[0] and "[toc_xx:0]" in fake.prompts[1]
+    assert "[toc_other:0]" not in fake.prompts[0] and "[toc_other:0]" not in fake.prompts[1]
+    assert "5-7 mục" in fake.prompts[1]
+
+
+def test_parse_model_handles_latex_invalid_escapes_and_stray_braces():
+    raw = (
+        'Ghi chú {nháp} trước JSON:\n'
+        '{"chapters": [{"number": 1, "title": {"vi": "Biến đổi \\omega", "en": "Transform \\omega"}, '
+        '"topics": [{"vi": "Tổng \\sum_{n} x[n] và \\pi", "en": "Sum \\sum x[n] and \\"quoted\\""}], '
+        '"clo_codes": ["CLO1"], "activities": {"vi": "Giảng\\nbài", "en": "Lecture"}, "sources": []}]}'
+        '\nKết thúc {extra}'
+    )
+    parsed = generate.parse_model(raw, generate.StageChapters)
+    assert len(parsed.chapters) == 1
+    assert "\\omega" in parsed.chapters[0].title.vi
+    assert "\\sum" in parsed.chapters[0].topics[0].vi
+    assert '"quoted"' in parsed.chapters[0].topics[0].en
+    assert "\n" in parsed.chapters[0].activities.vi
+
+
 if __name__ == "__main__":
     import pytest
     sys.exit(pytest.main([__file__, "-v"]))

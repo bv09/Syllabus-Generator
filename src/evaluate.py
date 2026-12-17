@@ -31,7 +31,13 @@ def evaluate(s: Syllabus, plos=None, n_chapters=None, retriever=None, constraint
         ctx = ""
         if retriever:
             q = f"{s.info.title.vi} {s.info.title.en} " + " ".join(c.title.vi for c in s.chapters)
-            hits = retriever.search(q, k=6, exclude_course=s.info.code)
+            hits = retriever.search(
+                q,
+                k=8,
+                kinds={rag.GENERAL, "toc", "plo", "regulation"},
+                course=s.info.code,
+                exclude_syllabus_course=s.info.code,
+            )
             ctx = "\n".join(f"[{h.chunk.id}] {h.chunk.text[:600]}" for h in hits)
         verdicts = J.judge(s, ctx, judge_llm)
     return rubric.aggregate(det, verdicts)
@@ -41,6 +47,8 @@ def print_report(rep: dict) -> None:
     tag = " (CHỈ tiêu chí xác định; chưa có LLM-judge)" if rep["partial"] else ""
     print(f"\nĐiểm: {rep['total']}/100{tag} | cổng chặn: "
           f"{'ĐẠT' if rep['passed'] else 'KHÔNG ĐẠT ' + str(rep['gate_failed'])}")
+    if rep.get("quality_score") is not None:
+        print(f"  Cấu trúc (40%): {rep['structure_score']}/100 | Chất lượng (60%): {rep['quality_score']}/100")
     for c in rep["criteria"]:
         print(f"  {c['id']} {c['name']:<58} {c['score']*c['weight']:>4.1f}/{c['weight']:g}")
         for f in c.get("findings", []):
@@ -48,7 +56,14 @@ def print_report(rep: dict) -> None:
             print(f"      - {f['severity']:<5}{w} {f['message']}")
         if c["kind"] == "llm":
             j = c["judge"]
-            print(f"      judge {j['score']}/4: {j['issue']}")
+            scale = j.get("scale", 4)
+            print(f"      judge {j['score']}/{scale}: {j['issue']}")
+            for d in j.get("deductions", []):
+                print(f"        * {d}")
+        elif c["kind"] == "checklist":
+            chk = c["checklist"]
+            print(f"      coverage {chk['coverage_pct']}% (đủ {chk['covered_count']}, "
+                  f"một phần {chk['partial_count']}, thiếu {chk['missing_count']})")
 
 
 def main() -> None:

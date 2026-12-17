@@ -1,11 +1,19 @@
 .venv/
 .venv_new/
 __pycache__/
-outputs/
+outputs/*
 *.pyc
 .env
 .cache/
 .pytest_cache/
 check_models.py
 Make_template.py
-corpus
+AGENTS.md
+report/
+
+# Chỉ giữ template & tài liệu dùng chung trên GitHub
+inputs/*.json
+!inputs/template_input.json
+eval/samples/*
+corpus/*
+!corpus/_shared/

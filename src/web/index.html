@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Syllabus-Gen Studio</title>
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar chọn / tạo học phần -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">SG</div>
+        <div>
+          <h1>Syllabus-Gen Studio</h1>
+          <p>Input + Corpus → 3 File → Đánh giá → Moodle</p>
+        </div>
+      </div>
+
+      <div id="env-status" class="env-status">Đang kiểm tra kết nối API...</div>
+
+      <button id="btn-new-course" class="btn btn-primary btn-full">+ Tạo học phần mới</button>
+
+      <div class="sidebar-section-title">Danh sách học phần</div>
+      <div id="course-list" class="course-list"></div>
+    </aside>
+
+    <!-- Vùng làm việc chính: 1 trang duy nhất gồm 4 khối -->
+    <main class="main-area">
+      <header class="main-header">
+        <div>
+          <h2 id="course-heading">Chọn hoặc tạo một học phần</h2>
+          <p id="course-subheading" class="header-sub"></p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-shared-corpus" class="btn btn-outline btn-sm">
+            Tài liệu chung (_shared)
+          </button>
+          <a href="/docs" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+            API Docs (/docs)
+          </a>
+        </div>
+      </header>
+
+      <!-- Thanh tiến trình job nền -->
+      <section id="job-bar" class="job-bar hidden">
+        <div class="job-bar-top">
+          <div class="job-title-wrap">
+            <span id="job-spinner" class="spinner"></span>
+            <strong id="job-title">Đang xử lý...</strong>
+            <span id="job-badge" class="badge badge-info">Đang chạy</span>
+          </div>
+          <div class="job-bar-controls">
+            <span id="job-elapsed" class="muted-small"></span>
+            <button id="btn-close-job" class="btn btn-ghost btn-sm hidden">Đóng</button>
+          </div>
+        </div>
+        <pre id="job-logs" class="job-logs"></pre>
+      </section>
+
+      <div id="toast-box" class="toast-box"></div>
+
+      <div id="empty-state" class="empty-card hidden">
+        Chưa chọn học phần nào. Hãy chọn ở cột bên trái hoặc bấm <strong>+ Tạo học phần mới</strong>.
+      </div>
+
+      <div id="workspace" class="stack-col hidden">
+        <!-- KHỐI 1: ĐẦU VÀO (INPUT CỨNG + CORPUS) -->
+        <section class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>1A. Đầu vào cứng (<code>inputs/&lt;MÃ&gt;.json</code>)</h3>
+                <p class="card-sub">Khóa cứng thông tin đào tạo &amp; tỉ trọng đánh giá.</p>
+              </div>
+              <button id="btn-save-config" class="btn btn-primary btn-sm">Lưu cấu hình</button>
+            </div>
+
+            <div class="form-grid">
+              <label class="field">
+                <span>Mã học phần *</span>
+                <input type="text" id="cfg-code" readonly />
+              </label>
+              <label class="field">
+                <span>Học kỳ</span>
+                <input type="number" id="cfg-semester" min="1" max="12" />
+              </label>
+              <label class="field span-2">
+                <span>Tên học phần (Tiếng Việt) *</span>
+                <input type="text" id="cfg-title-vi" />
+              </label>
+              <label class="field span-2">
+                <span>Tên học phần (Tiếng Anh) *</span>
+                <input type="text" id="cfg-title-en" />
+              </label>
+              <label class="field">
+                <span>Số tín chỉ *</span>
+                <input type="number" id="cfg-credits" step="0.5" min="0.5" />
+              </label>
+              <label class="field">
+                <span>ECTS</span>
+                <input type="number" id="cfg-ects" step="0.25" min="0" />
+              </label>
+              <label class="field">
+                <span>Tiết Lý thuyết</span>
+                <input type="number" id="cfg-wl-lt" min="0" />
+              </label>
+              <label class="field">
+                <span>Tiết Bài tập</span>
+                <input type="number" id="cfg-wl-bt" min="0" />
+              </label>
+              <label class="field">
+                <span>Tiết Thí nghiệm</span>
+                <input type="number" id="cfg-wl-tn" min="0" />
+              </label>
+              <label class="field">
+                <span>Giờ Tự học</span>
+                <input type="number" id="cfg-wl-self" min="0" />
+              </label>
+              <label class="field">
+                <span>Tiên quyết (phẩy)</span>
+                <input type="text" id="cfg-prereq" placeholder="IT1110, IT1108" />
+              </label>
+              <label class="field">
+                <span>Giảng viên (phẩy)</span>
+                <input type="text" id="cfg-lecturers" />
+              </label>
+              <label class="field">
+                <span>PLO * (phẩy)</span>
+                <input type="text" id="cfg-plos" placeholder="PLO 01, PLO 02, PLO 03" />
+              </label>
+              <label class="field">
+                <span>Số chương *</span>
+                <input type="number" id="cfg-chapters" min="1" max="20" />
+              </label>
+              <label class="field span-2">
+                <span>Gợi ý nội dung cốt lõi (hint)</span>
+                <textarea id="cfg-hint" rows="2"></textarea>
+              </label>
+            </div>
+
+            <div class="sub-block">
+              <div class="sub-block-head">
+                <div>
+                  <strong>Cơ cấu đánh giá (Assessments)</strong>
+                  <span id="weight-total-badge" class="badge">Tổng: 0%</span>
+                </div>
+                <button type="button" id="btn-add-assessment" class="btn btn-outline btn-sm">+ Thêm</button>
+              </div>
+              <div id="assessments-editor" class="assessments-editor"></div>
+            </div>
+
+            <details class="raw-json-details">
+              <summary>Xem / Sửa JSON thô</summary>
+              <textarea id="cfg-raw-json" rows="10" class="mono-area"></textarea>
+              <div class="raw-json-actions">
+                <button type="button" id="btn-apply-raw-json" class="btn btn-outline btn-sm">Áp dụng JSON vào Form</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="stack-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>1B. Corpus Giáo trình PDF (<code>corpus/&lt;MÃ&gt;/books/</code>)</h3>
+                  <p class="card-sub">Kéo-thả hoặc chọn nhiều PDF để làm ngữ cảnh RAG.</p>
+                </div>
+              </div>
+
+              <div id="pdf-dropzone" class="dropzone">
+                <input type="file" id="pdf-file-input" accept=".pdf" multiple class="hidden" />
+                <p><strong>Kéo thả file PDF vào đây</strong> hoặc <button type="button" id="btn-pick-pdf" class="link-btn">chọn từ máy tính</button></p>
+                <p class="muted-small">Tự kiểm tra số trang, trang scan và bookmark chương.</p>
+              </div>
+              <div id="pdf-upload-reports" class="upload-reports"></div>
+              <div id="pdf-list" class="file-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>1C. Tài liệu tham khảo (<code>corpus/&lt;MÃ&gt;/ref/</code>)</h3>
+                  <p class="card-sub">Mỗi dòng 1 cuốn. Chống bịa nguồn tham khảo.</p>
+                </div>
+                <button id="btn-save-refs" class="btn btn-primary btn-sm">Lưu tài liệu</button>
+              </div>
+              <textarea id="refs-textarea" rows="6" placeholder="Mỗi dòng một tài liệu tham khảo..."></textarea>
+              <div id="refs-meta" class="muted-small mt-6"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- KHỐI 2: SINH & TẢI 3 FILE ĐẦU RA -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3>2. Sinh &amp; Tải 3 File Đầu Ra (Đề cương, Quiz giữa kỳ, Tự luận cuối kỳ)</h3>
+              <p class="card-sub">Xuất thẳng file Word/JSON để lưu trữ và đưa sang Moodle.</p>
+            </div>
+          </div>
+
+          <div class="gen-controls-grid">
+            <div class="gen-box">
+              <div class="gen-box-head">
+                <strong>Bước A — Sinh Đề cương học phần</strong>
+                <button id="btn-run-generate" class="btn btn-primary btn-sm">Sinh Đề cương</button>
+              </div>
+              <div class="check-group">
+                <label class="check-item"><input type="checkbox" id="gen-no-dense" /><span>Chỉ BM25</span></label>
+                <label class="check-item"><input type="checkbox" id="gen-run-eval" checked /><span>Tự chấm Rubric</span></label>
+                <label class="check-item"><input type="checkbox" id="gen-use-judge" /><span>Kèm LLM-Judge</span></label>
+              </div>
+              <div class="sample-picker mt-6">
+                <select id="gen-sample-select">
+                  <option value="">-- Không đối chiếu mẫu --</option>
+                </select>
+                <label class="btn btn-outline btn-sm upload-btn-label">
+                  Tải mẫu .docx
+                  <input type="file" id="sample-file-input" accept=".docx" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div class="gen-box">
+              <div class="gen-box-head">
+                <strong>Bước B — Sinh Quiz giữa kỳ &amp; Tự luận cuối kỳ</strong>
+                <button id="btn-run-exam" class="btn btn-primary btn-sm">Sinh Quiz &amp; Tự luận</button>
+              </div>
+              <div class="exam-mini-grid">
+                <label class="field"><span>Số Quiz</span><input type="number" id="exam-n-quiz" value="50" min="0" max="200" /></label>
+                <label class="field"><span>Số Tự luận</span><input type="number" id="exam-n-written" value="10" min="0" max="50" /></label>
+                <label class="field"><span>Batch</span><input type="number" id="exam-batch-size" value="15" min="1" max="30" /></label>
+                <label class="field">
+                  <span>Phong cách</span>
+                  <select id="exam-style">
+                    <option value="auto">auto</option>
+                    <option value="math">math</option>
+                    <option value="code">code</option>
+                    <option value="design">design</option>
+                  </select>
+                </label>
+                <label class="check-item"><input type="checkbox" id="exam-no-dense" /><span>Chỉ BM25</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div id="output-cards" class="output-grid mt-12"></div>
+        </section>
+
+        <!-- KHỐI 3: ĐÁNH GIÁ RUBRIC & LLM-JUDGE -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h3>3. Đánh giá Chất lượng Đề cương (Rubric 9 tiêu chí &amp; LLM-Judge)</h3>
+              <p class="card-sub">Kiểm tra cấu trúc, Bloom, nguồn gốc corpus và đối chiếu đề cương mẫu.</p>
+            </div>
+            <div class="action-options">
+              <button id="btn-eval-det" class="btn btn-outline btn-sm">Chấm Rubric nhanh</button>
+              <button id="btn-eval-judge" class="btn btn-primary btn-sm">Chấm + LLM-Judge</button>
+              <select id="eval-sample-select" style="width:190px">
+                <option value="">-- Đề cương mẫu --</option>
+              </select>
+              <button id="btn-eval-sample" class="btn btn-outline btn-sm">Đối chiếu mẫu</button>
+            </div>
+          </div>
+          <div id="rubric-view"></div>
+        </section>
+
+        <!-- KHỐI 4: XUẤT SANG MOODLE LMS (CHỈ MOODLE XML) -->
+        <section class="card moodle-card">
+          <div class="card-header">
+            <div>
+              <h3>4. Xuất sang Moodle LMS</h3>
+              <p class="card-sub">Xuất Quiz giữa kỳ &amp; Tự luận cuối kỳ sang chuẩn Moodle XML (không cần cấu hình token hay quyền Admin).</p>
+            </div>
+            <div class="action-options">
+              <button id="btn-moodle-xml" class="btn btn-primary btn-sm">Xuất Moodle XML</button>
+            </div>
+          </div>
+          <div id="moodle-status-view"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal tạo học phần mới -->
+  <div id="new-course-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Tạo học phần mới</h3>
+      <p class="muted-small">Khởi tạo từ <code>inputs/template_input.json</code>.</p>
+      <label class="field mt-12">
+        <span>Mã học phần (A-Z, 0-9, '-', '_')</span>
+        <input type="text" id="new-course-code" placeholder="VD: IT3011" />
+      </label>
+      <div class="modal-actions">
+        <button id="btn-cancel-new-course" class="btn btn-ghost">Hủy</button>
+        <button id="btn-confirm-new-course" class="btn btn-primary">Tạo ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal chỉnh tài liệu dùng chung (_shared) -->
+  <div id="shared-corpus-modal" class="modal-backdrop hidden">
+    <div class="modal-card modal-card-lg">
+      <h3>Tài liệu dùng chung (<code>corpus/_shared/</code>)</h3>
+      <p class="muted-small">Áp dụng chung cho mọi học phần khi truy hồi RAG.</p>
+      <label class="field mt-12">
+        <span id="shared-plo-label">Chuẩn PLO chương trình đào tạo (<code>plo/plo_ctdt.txt</code>)</span>
+        <textarea id="shared-plo-text" rows="4" placeholder="Mỗi dòng một PLO..."></textarea>
+      </label>
+      <label class="field mt-12">
+        <span id="shared-reg-label">Quy chế đào tạo chung (<code>reg/quy_che.txt</code>)</span>
+        <textarea id="shared-reg-text" rows="4" placeholder="Quy định chung của trường/khoa..."></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="btn-cancel-shared-corpus" class="btn btn-ghost">Đóng</button>
+        <button type="button" id="btn-save-shared-corpus" class="btn btn-primary">Lưu tài liệu chung</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=3"></script>
+</body>
+</html>

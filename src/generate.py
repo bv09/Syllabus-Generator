@@ -57,11 +57,20 @@ class StageRefs(BaseModel):
     recommended_ids: list[str]
 
 
-from prompts import SYSTEM, prompt_clos, prompt_assessment
+from prompts import SYSTEM, prompt_clos, prompt_chapters, prompt_assessment
 
 
 class StageError(RuntimeError):
     pass
+
+
+def _fix_json_escapes(s: str) -> str:
+    """Sửa dấu backslash không hợp lệ trong JSON (vd: LaTeX \\omega, \\sum) thành \\\\."""
+    return re.sub(
+        r'\\(\\|["/bfnrt]|u[0-9a-fA-F]{4})|\\',
+        lambda m: m.group(0) if m.group(1) else r"\\",
+        s,
+    )
 
 
 def parse_model(raw: str, cls):
@@ -70,8 +79,20 @@ def parse_model(raw: str, cls):
     a, b = t.find("{"), t.rfind("}")
     if a == -1 or b <= a:
         raise ValueError(f"Không tìm thấy đối tượng JSON (đoạn đầu: {raw[:120]!r})")
-    content = re.sub(r",\s*([\]}])", r"\1", t[a:b + 1])
-    return cls.model_validate_json(content)
+    cleaned = _fix_json_escapes(re.sub(r",\s*([\]}])", r"\1", t))
+    ca, cb = cleaned.find("{"), cleaned.rfind("}")
+    try:
+        return cls.model_validate_json(cleaned[ca:cb + 1])
+    except (ValidationError, ValueError) as first_err:
+        dec = json.JSONDecoder()
+        for m in re.finditer(r"\{", cleaned):
+            try:
+                obj, _ = dec.raw_decode(cleaned, m.start())
+                if isinstance(obj, dict):
+                    return cls.model_validate(obj)
+            except (json.JSONDecodeError, ValidationError):
+                continue
+        raise first_err
 
 
 def run_stage(name: str, prompt: str, cls, check: Callable[[BaseModel], list[Finding]],
@@ -159,38 +180,21 @@ def stage_clos(info, plos, hint, ctx, c: Constraints, llm, max_retry):
 def stage_chapters(info, n, hint, clos, hits, c, llm, max_retry):
     ids = {h.chunk.id for h in hits}
     clo_txt = "\n".join(f"{x.code} [{x.bloom_level}]: {x.description.vi}" for x in clos)
-    prompt = f"""{_head(info, hint)}
-
-CLO đã chốt:
-{clo_txt}
-
-NGỮ CẢNH:
-{fmt_ctx(hits)}
-
-Viết ĐÚNG {n} chương, đánh số từ 1, mỗi chương có title, topics (4-6 mục) và activities (song ngữ).
-Quy tắc:
-- BẮT BUỘC: Mỗi chương PHẢI có ít nhất 1-3 mã CLO trong clo_codes (ví dụ ["CLO1"]), TUYỆT ĐỐI KHÔNG để mảng rỗng [].
-- clo_codes chỉ chọn trong: {[x.code for x in clos]}. Mỗi CLO phải được ít nhất một chương phát triển.
-- sources = id các đoạn NGỮ CẢNH bạn dựa vào (ví dụ "abc:3"); để [] nếu dùng kiến thức chung.
-- Thứ tự chương theo logic sư phạm (khái niệm nền trước, ứng dụng sau).
-
-Schema JSON:
-{_schema(StageChapters)}"""
+    prompt = prompt_chapters(_head(info, hint), clo_txt, fmt_ctx(hits), n, _schema(StageChapters),
+                             [x.code for x in clos])
 
     def check(o: StageChapters) -> list[Finding]:
         fs = rubric.check_chapters(o.chapters, [x.code for x in clos], n, c)
+        norm = lambda v: v.lower().replace("0", "").replace("-", "_")
         for ch in o.chapters:
             fixed_src = []
             for s in ch.sources:
                 if s in ids:
                     fixed_src.append(s)
                 else:
-                    matched = next((i for i in ids if s.lower().replace("0", "") in i.lower().replace("0", "")), None)
+                    matched = next((i for i in ids if norm(s) in norm(i)), None)
                     if matched:
                         fixed_src.append(matched)
-                    else:
-                        fs.append(Finding("ch_source", "warn", f"sources không có trong ngữ cảnh: {s}",
-                                          f"Chương {ch.number}"))
             ch.sources = fixed_src
         return fs
 
@@ -288,7 +292,7 @@ def generate_syllabus(info: CourseInfo, plos: list[str], n_chapters: int, hint: 
     q = f"{info.title.vi} {info.title.en} {hint}"
     # Mặc định loại chính đề cương cùng mã học phần khỏi ngữ cảnh để tránh rò rỉ đáp án khi đánh giá.
     excl = exclude_course if exclude_course is not None else info.code
-    ctx_hits = (retriever.search(q, k=8, kinds={rag.SYLLABUS, rag.GENERAL, "toc", "plo", "regulation"},
+    ctx_hits = (retriever.search(q, k=12, kinds={rag.SYLLABUS, rag.GENERAL, "toc", "plo", "regulation"},
                                   course=info.code, exclude_syllabus_course=excl) if retriever else [])
     if chapter_suggestions and retriever:
         ch_hits = []
@@ -302,6 +306,11 @@ def generate_syllabus(info: CourseInfo, plos: list[str], n_chapters: int, hint: 
             ch_hits.extend(filtered[:5] if filtered else sh[:5])
         if ch_hits:
             ctx_hits = ch_hits
+    if retriever:
+        toc_hits = [rag.Hit(x, 1.0) for x in retriever.chunks if x.kind == "toc"
+                    and (x.course is None or x.course.upper() == info.code.upper())]
+        seen = {h.chunk.id for h in toc_hits}
+        ctx_hits = toc_hits + [h for h in ctx_hits if h.chunk.id not in seen]
     if ctx_hits:
         print(f"[RAG] Đã truy hồi {len(ctx_hits)} đoạn trích làm căn cứ nội dung cho LLM", flush=True)
     ref_hits = []

@@ -53,17 +53,31 @@ STYLE_GUIDES = {
 }
 
 _CODE_KWS = (
-    "cấu trúc dữ liệu", "giải thuật", "lập trình", "algorithm", "data structure",
-    "programming", "compiler", "trình biên dịch", "hệ điều hành",
+    "thuật toán", "giải thuật", "cấu trúc dữ liệu", "lập trình", "c++", "stl", "python", "java",
+    "trình biên dịch", "compiler", "hệ điều hành", "quy hoạch động", "tham lam", "quay lui",
+    "nhánh cận", "nhánh và cận", "đồ thị", "cây phân đoạn", "segment tree", "độ phức tạp",
+    "np-đầy đủ", "algorithm", "algorithms", "data structure", "programming",
 )
 _MATH_KWS = (
-    "xử lý tín hiệu", "signal processing", "toán", "xác suất", "thống kê", "giải tích",
-    "biến đổi", "fourier", "laplace", "bộ lọc", "đại số", "tối ưu",
+    "xử lý tín hiệu", "signal processing", "tín hiệu rời rạc", "toán học", "toán rời rạc",
+    "toán cao cấp", "xác suất", "thống kê", "giải tích", "biến đổi z", "biến đổi fourier",
+    "fourier", "dft", "fft", "laplace", "bộ lọc", "fir", "iir", "tích chập", "đại số",
+    "tối ưu hóa", "phương trình sai phân",
 )
 _DESIGN_KWS = (
     "cơ sở dữ liệu", "database", "sql", "công nghệ phần mềm", "software engineering",
-    "mạng máy tính", "network", "kiến trúc", "hệ thống thông tin",
+    "mạng máy tính", "network", "kiến trúc phần mềm", "hệ thống thông tin", "thiết kế hệ thống",
+    "uml", "erd", "giao thức", "chuẩn hóa dữ liệu",
 )
+
+BLOOM_DIFFICULTY_GUIDE = {
+    "remember": "Mức DỄ (Nhận biết): hỏi định nghĩa, thuật ngữ, khái niệm trực tiếp 1 bước.",
+    "understand": "Mức TRUNG BÌNH (Thông hiểu): giải thích bản chất, ý nghĩa công thức hoặc so sánh 2 khái niệm.",
+    "apply": "Mức KHÁ (Vận dụng — BẮT BUỘC câu `applied`): cho dữ liệu/đoạn mã/tham số cụ thể, đòi hỏi ≥ 2 bước tính toán hoặc truy vết để ra kết quả.",
+    "analyze": "Mức KHÓ (Phân tích — BẮT BUỘC câu `applied`): cho tình huống/đoạn mã có bẫy hoặc điều kiện biên, yêu cầu tìm lỗi, đánh giá độ phức tạp hoặc phân tích đánh đổi.",
+    "evaluate": "Mức RẤT KHÓ (Đánh giá — BẮT BUỘC câu `applied`): phản biện lựa chọn kiến trúc/thuật toán và lập luận điều kiện tối ưu.",
+    "create": "Mức RẤT KHÓ (Sáng tạo/Thiết kế — BẮT BUỘC câu `applied`): thiết kế thuật toán, hàm truyền/bộ lọc hoặc giải pháp tổng hợp đáp ứng nhiều ràng buộc kỹ thuật.",
+}
 
 EXAM_SYSTEM = """Bạn là giảng viên đại học giàu kinh nghiệm ra đề thi kiểm định (AUN-QA / ABET).
 Chỉ trả về MỘT đối tượng JSON hợp lệ theo đúng schema yêu cầu. Không giải thích, không markdown.
@@ -123,21 +137,40 @@ def _norm_q(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-def detect_exam_style(s: Syllabus) -> str:
-    """Tự nhận diện phong cách bài tập vận dụng phù hợp từ tên môn, mô tả và CLO."""
-    cats = (("math", _MATH_KWS), ("code", _CODE_KWS), ("design", _DESIGN_KWS))
-    title_txt = bloom.norm(f"{s.info.title.vi} {s.info.title.en}")
-    title_scores = {name: sum(k in title_txt for k in kws) for name, kws in cats}
-    best_title = max(title_scores, key=lambda n: title_scores[n])
-    if title_scores[best_title] > 0:
-        return best_title
-
-    full_txt = bloom.norm(
-        " ".join([title_txt, s.description.vi] + [c.description.vi for c in s.clos])
+def _count_kw_hits(text: str, kws: tuple[str, ...]) -> int:
+    norm_txt = bloom.norm(text)
+    return sum(
+        1 for kw in kws
+        if re.search(rf"(?<!\w){re.escape(bloom.norm(kw))}(?!\w)", norm_txt)
     )
-    full_scores = {name: sum(k in full_txt for k in kws) for name, kws in cats}
-    best_full = max(full_scores, key=lambda n: full_scores[n])
-    return best_full if full_scores[best_full] > 0 else "general"
+
+
+def detect_exam_style(s: Syllabus) -> str:
+    """Tự nhận diện phong cách bài tập vận dụng, lấy mô tả môn học làm trọng tâm."""
+    cats = (("math", _MATH_KWS), ("code", _CODE_KWS), ("design", _DESIGN_KWS))
+    desc_txt = f"{s.description.vi} {s.description.en}"
+    title_txt = f"{s.info.title.vi} {s.info.title.en}"
+    clos_txt = " ".join(f"{c.description.vi} {c.description.en}" for c in s.clos)
+
+    desc_hits = {name: _count_kw_hits(desc_txt, kws) for name, kws in cats}
+    title_hits = {name: _count_kw_hits(title_txt, kws) for name, kws in cats}
+    clo_hits = {name: _count_kw_hits(clos_txt, kws) for name, kws in cats}
+
+    scores = {
+        name: 4 * desc_hits[name] + 3 * title_hits[name] + clo_hits[name]
+        for name, _ in cats
+    }
+    best = max(scores, key=lambda n: (scores[n], desc_hits[n], title_hits[n]))
+    if scores[best] > 0:
+        return best
+
+    chap_txt = " ".join(
+        f"{ch.title.vi} {ch.title.en} " + " ".join(f"{t.vi} {t.en}" for t in ch.topics)
+        for ch in s.chapters
+    )
+    chap_hits = {name: _count_kw_hits(chap_txt, kws) for name, kws in cats}
+    best_chap = max(chap_hits, key=lambda n: chap_hits[n])
+    return best_chap if chap_hits[best_chap] > 0 else "general"
 
 
 def _calc_min_applied(count: int, ratio: float) -> int:
@@ -323,7 +356,9 @@ def _clo_lines(s: Syllabus, allowed_clos: list[str]) -> str:
     for code in allowed_clos:
         c = by_code.get(code)
         if c:
-            lines.append(f"- {c.code} [Bloom: {c.bloom_level or 'understand'}]: {c.description.vi}")
+            lv = (c.bloom_level or "understand").lower()
+            guide = BLOOM_DIFFICULTY_GUIDE.get(lv, "")
+            lines.append(f"- {c.code} [Bloom: {lv}]: {c.description.vi}" + (f"\n  → Yêu cầu độ khó: {guide}" if guide else ""))
     return "\n".join(lines)
 
 
@@ -362,8 +397,11 @@ NGỮ CẢNH GIÁO TRÌNH:
 Hãy sinh ĐÚNG {count} câu hỏi TRẮC NGHIỆM (4 lựa chọn A, B, C, D) bằng tiếng Việt.
 Quy tắc bắt buộc:
 - Toàn bộ nội dung viết bằng tiếng Việt.
-- Mỗi câu gắn đúng `chapter`: {ch.number}, `clo_code` thuộc {allowed_clos}, và `bloom_level` phù hợp mức của CLO (trắc nghiệm đo tối đa mức `apply`).
-- TĂNG ĐỘ KHÓ & ĐỘ PHÂN LOẠI: hạn chế tối đa câu hỏi thuộc lòng định nghĩa (`remember` ≤ 25% số câu); ưu tiên các câu mức `apply` (tính toán/truy vết/áp dụng công thức) và `analyze` (so sánh bản chất, phát hiện lỗi/điều kiện biên) gắn với các CLO mức cao hơn trong {allowed_clos}. Các phương án nhiễu phải hợp lý (phản ánh lỗi sai phổ biến của sinh viên), tránh đáp án nhiễu lộ liễu.
+- Mỗi câu gắn đúng `chapter`: {ch.number}, `clo_code` thuộc {allowed_clos}, và `bloom_level` phù hợp mức của CLO (phân bổ cân đối các CLO trong {allowed_clos}, không dồn hết vào CLO1 dễ).
+- PHÂN HÓA RÕ ĐỘ KHÓ THEO CLO:
+  + Câu gắn CLO mức `remember`/`understand` (CLO1, CLO2): hỏi khái niệm, giải thích bản chất hoặc so sánh (hạn chế tối đa `remember` ≤ 25% số câu).
+  + Câu gắn CLO mức `apply` trở lên (thường là CLO3, CLO4...): **BẮT BUỘC** đặt `"question_type": "applied"`, đưa dữ liệu/tham số/đoạn mã cụ thể đòi hỏi ≥ 2–3 bước tính toán, truy vết hoặc phân tích bẫy/điều kiện biên (`bloom_level: "apply"` hoặc `"analyze"`), tuyệt đối KHÔNG hỏi định nghĩa đơn giản cho CLO3+.
+  + Các phương án nhiễu phải hợp lý (phản ánh lỗi sai phổ biến của sinh viên), tránh đáp án nhiễu lộ liễu.
 {applied_rule}
 - `options` có ĐÚNG 4 phương án khác nhau rõ rệt, KHÔNG tự thêm tiền tố "A. ", "B. ", "C. ", "D. " vào đầu phương án; KHÔNG dùng các câu phụ thuộc vị trí như "Cả A và B", "Tất cả đáp án trên".
 - `answer` chỉ là một ký tự trong ["A", "B", "C", "D"]; `explanation` giải thích ngắn gọn (nếu là câu `applied`, ghi rõ phép tính/truy vết ngắn gọn).
@@ -404,8 +442,8 @@ NGỮ CẢNH GIÁO TRÌNH:
 Hãy sinh ĐÚNG {count} câu hỏi TỰ LUẬN (KIỂM TRA VIẾT) bằng tiếng Việt.
 Quy tắc bắt buộc:
 - Toàn bộ nội dung viết bằng tiếng Việt.
-- Mỗi câu gắn đúng `chapter`: {ch.number}, `clo_code` thuộc {allowed_clos}, và `bloom_level` khớp mức của CLO.
-- TĂNG ĐỘ KHÓ ĐỀ THI CUỐI KỲ ĐẠI HỌC: hạn chế tối đa câu hỏi tái hiện lý thuyết đơn thuần (`remember`/`understand`); ưu tiên mạnh các câu ở mức `apply`, `analyze`, `evaluate`/`create` và các CLO bậc cao (CLO3, CLO4...) trong {allowed_clos}, đòi hỏi vận dụng tổng hợp nhiều bước.
+- Mỗi câu gắn đúng `chapter`: {ch.number}, `clo_code` thuộc {allowed_clos}, và `bloom_level` khớp mức của CLO (phân bổ cân đối các CLO trong {allowed_clos}).
+- PHÂN HÓA RÕ ĐỘ KHÓ ĐỀ THI CUỐI KỲ: hạn chế tối đa câu hỏi tái hiện lý thuyết đơn thuần (`remember`/`understand`); câu gắn CLO3, CLO4... (`apply`/`analyze`/`evaluate`/`create`) **BẮT BUỘC** phải là bài toán/tình huống vận dụng tổng hợp nhiều bước, có số liệu/đoạn mã/yêu cầu thiết kế cụ thể (`question_type: "applied"`).
 {applied_rule}
 - Có `sample_answer` (đáp án mẫu chi tiết từng bước) và `rubric_points` (2-4 ý chấm điểm rõ ràng kèm % hoặc điểm thành phần).
 - `sources`: danh sách id trong NGỮ CẢNH GIÁO TRÌNH đã dùng (để [] nếu không dùng đoạn nào).{avoid_txt}
@@ -417,6 +455,7 @@ Schema JSON:
 def _validate_batch(
     obj, count: int, allowed_clos: list[str], seen_questions: set[str],
     is_quiz: bool, min_applied: int = 0, allow_mostly_remember: bool = True,
+    clo_bloom_map: dict[str, str] | None = None,
 ) -> tuple[list[str], list[str]]:
     errs: list[str] = []
     warns: list[str] = []
@@ -447,6 +486,21 @@ def _validate_batch(
         local_seen.add(norm)
         if q.clo_code not in allowed_clos:
             errs.append(f"Câu {idx}: clo_code '{q.clo_code}' không thuộc {allowed_clos}.")
+        elif clo_bloom_map and q.clo_code in clo_bloom_map:
+            target_b = (clo_bloom_map[q.clo_code] or "").lower()
+            q_b = (q.bloom_level or "").lower()
+            if target_b in {"apply", "analyze", "evaluate", "create"} and (
+                q.question_type != "applied" or q_b == "remember"
+            ):
+                warns.append(
+                    f"Câu {idx} gắn {q.clo_code} (mức {target_b}) nhưng đang quá dễ "
+                    f"(question_type='{q.question_type}', bloom='{q_b}'): phải viết thành bài vận dụng thực thụ (`applied`)."
+                )
+            elif target_b in {"analyze", "evaluate", "create"} and q_b in {"remember", "understand"}:
+                warns.append(
+                    f"Câu {idx} gắn {q.clo_code} (CLO bậc cao '{target_b}') nhưng bloom_level chỉ ở mức '{q_b}': "
+                    f"cần nâng lên mức apply/analyze/{target_b}."
+                )
         if is_quiz:
             opts = [_strip_opt_prefix(o) for o in q.options]
             if len(opts) != 4 or any(not o for o in opts):
@@ -468,6 +522,7 @@ def _run_batch(
     allowed_clos: list[str], valid_ids: set[str], seen_questions: set[str],
     llm: LLM, max_retry: int, is_quiz: bool, min_applied: int = 0,
     allow_mostly_remember: bool = True,
+    clo_bloom_map: dict[str, str] | None = None,
 ) -> tuple[list, list[str]]:
     feedback = ""
     best_obj, best_key, best_errs, best_warns = None, None, [], []
@@ -487,6 +542,7 @@ def _run_batch(
         errs, warns = _validate_batch(
             obj, count, allowed_clos, seen_questions, is_quiz,
             min_applied=min_applied, allow_mostly_remember=allow_mostly_remember,
+            clo_bloom_map=clo_bloom_map,
         )
         key = (len(errs), len(warns))
         if best_obj is None or key < best_key:
@@ -554,6 +610,7 @@ def generate_exam(
     resolved_style = detect_exam_style(s) if style == "auto" else style
     style_guide = STYLE_GUIDES.get(resolved_style, STYLE_GUIDES["general"])
     clo_map = {c.code: c for c in s.clos}
+    clo_bloom_map = {c.code: (c.bloom_level or "").lower() for c in s.clos}
 
     plan = plan_exam_slots(s, n_quiz, n_written, max_quiz_batch=max_quiz_batch)
     notes = list(plan["notes"])
@@ -581,6 +638,7 @@ def generate_exam(
             f"Quiz ch.{ch.number} (#{idx}, {cnt} câu)", prompt, QuizBatch, cnt, ch.number,
             clos, valid_ids, seen_quiz, llm, max_retry, is_quiz=True,
             min_applied=min_app, allow_mostly_remember=allow_rem,
+            clo_bloom_map=clo_bloom_map,
         )
         notes.extend(b_warns)
         for q in batch:
@@ -604,6 +662,7 @@ def generate_exam(
             f"Tự luận ch.{ch.number} (#{idx}, {cnt} câu)", prompt, WrittenBatch, cnt, ch.number,
             clos, valid_ids, seen_written, llm, max_retry, is_quiz=False,
             min_applied=min_app, allow_mostly_remember=allow_rem,
+            clo_bloom_map=clo_bloom_map,
         )
         notes.extend(b_warns)
         for q in batch:

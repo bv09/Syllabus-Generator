@@ -339,28 +339,50 @@ def score_findings(fs: list[Finding]) -> float:
     return max(0.0, 1.0 - 0.25 * sum(x.severity == "warn" for x in fs))
 
 
-def aggregate(det: dict[str, list[Finding]], llm: dict[str, dict] | None = None) -> dict:
-    rows, num, den = [], 0.0, 0.0
+def aggregate(det: dict[str, list[Finding]], llm: dict[str, dict] | None = None,
+              extra_quality: list[dict] | None = None) -> dict:
+    rows, det_num, det_den, q_num, q_den = [], 0.0, 0.0, 0.0, 0.0
     for cr in CRITERIA:
         if cr.kind == "det":
             fs = det.get(cr.id, [])
             sc = score_findings(fs)
             rows.append({"id": cr.id, "name": cr.name, "weight": cr.weight, "kind": "det",
                          "score": sc, "gate": cr.gate, "findings": [asdict(x) for x in fs]})
+            det_num += sc * cr.weight
+            det_den += cr.weight
         else:
             if not llm or cr.id not in llm:
                 continue
             raw = llm[cr.id]
-            sc = (int(raw["score"]) - 1) / 3
+            scale = raw.get("scale", 10)
+            if scale == 4:
+                sc = max(0.0, min(1.0, (float(raw["score"]) - 1.0) / 3.0))
+            else:
+                sc = max(0.0, min(1.0, float(raw["score"]) / float(scale or 10)))
             rows.append({"id": cr.id, "name": cr.name, "weight": cr.weight, "kind": "llm",
                          "score": sc, "gate": False, "judge": raw})
-        num += sc * cr.weight
-        den += cr.weight
+            q_num += sc * cr.weight
+            q_den += cr.weight
+
+    for eq in (extra_quality or []):
+        w = float(eq.get("weight", 0))
+        sc = max(0.0, min(1.0, float(eq.get("score", 0.0))))
+        rows.append(eq)
+        q_num += sc * w
+        q_den += w
+
+    structure_score = round(100 * det_num / det_den, 1) if det_den else 0.0
+    quality_score = round(100 * q_num / q_den, 1) if q_den else None
+    total = round(0.4 * structure_score + 0.6 * quality_score, 1) if quality_score is not None else structure_score
+
     gate_fail = [r["id"] for r in rows if r["gate"] and
                  any(x["severity"] == "error" for x in r.get("findings", []))]
     return {
-        "total": round(100 * num / den, 1) if den else 0.0,
-        "partial": llm is None,
+        "total": total,
+        "structure_score": structure_score,
+        "quality_score": quality_score,
+        "weights_split": {"structure": 40, "quality": 60},
+        "partial": quality_score is None,
         "passed": not gate_fail,
         "gate_failed": gate_fail,
         "criteria": rows,
