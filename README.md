@@ -82,8 +82,6 @@ LLM_EMBED_MODEL=bge-m3
 ### Khởi động Web Studio (FastAPI)
 ```powershell
 python src/web_app.py
-# Hoặc chạy qua Uvicorn với hot-reload:
-uvicorn web_app:app --app-dir src --reload
 ```
 - Giao diện Web Studio: `http://127.0.0.1:8000/` (chọn/tạo học phần, chỉnh `inputs/<MÃ>.json`, kéo-thả PDF, chỉnh `Tài liệu chung (_shared)`, sinh 3 file `.docx`, xem Rubric 40/60 + `C1`, xuất Moodle XML).
 - Tài liệu Swagger REST API: `http://127.0.0.1:8000/docs` (gồm cả `GET/POST /api/corpus/shared`).
