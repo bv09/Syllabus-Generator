@@ -51,7 +51,7 @@ inputs/<MÃ>.json (+ PDF giáo trình)
 ### Cài đặt môi trường
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1   # Linux/macOS: source .venv/bin/activate
+.\.venv\Scripts\Activate   # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
