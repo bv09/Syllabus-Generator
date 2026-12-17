@@ -58,21 +58,20 @@ pip install -r requirements.txt
 ### Cấu hình biến môi trường (`.env`)
 ```env
 # 1. Model sinh nội dung (Google AI Studio / Groq / OpenRouter / OpenAI-compatible)
+LLM_API_KEY =...(Key)
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_API_KEY=your_generation_api_key
-LLM_MODEL=gemini-2.5-flash
-LLM_JSON_MODE=1          # tùy chọn: bật response_format=json_object nếu provider hỗ trợ
-LLM_TIMEOUT=120
+LLM_MODEL=gemini-3.5-flash-lite
 
 # 2. Model chấm điểm LLM-Judge (nên KHÁC họ model sinh; bỏ trống URL/KEY nếu dùng chung provider)
+LLM_JUDGE_API_KEY=...(Key)
 LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1
-LLM_JUDGE_API_KEY=your_judge_api_key
 LLM_JUDGE_MODEL=openai/gpt-oss-120b
 
 # 3. Embedding cho Hybrid RAG (tùy chọn; bỏ trống nếu chỉ dùng BM25)
-LLM_EMBED_BASE_URL=http://localhost:11434/v1
 LLM_EMBED_MODEL=bge-m3
-# LLM_EMBED_API_KEY=ollama
+LLM_EMBED_BASE_URL=http://localhost:11434/v1
+
+LLM_TIMEOUT=120
 ```
 
 ---
