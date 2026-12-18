@@ -819,7 +819,7 @@ def main() -> None:
 
     syl_path = Path(args.syllabus_path)
     s = Syllabus.model_validate(json.loads(syl_path.read_text(encoding="utf-8")))
-    retr = rag.build_retriever(args.corpus, use_dense=not args.no_dense) if args.corpus else None
+    retr = rag.build_retriever(args.corpus, use_dense=not args.no_dense, course=s.info.code) if args.corpus else None
     mode = "Hybrid: BM25 + Dense" if (retr and retr.embed_fn) else ("BM25-only" if retr else "không có RAG")
     resolved_style = detect_exam_style(s) if args.style == "auto" else args.style
     print(f"[RAG] Đã sẵn sàng ({mode}) cho {s.info.code} [style={resolved_style}] — sinh {args.quiz} câu Quiz, {args.written} câu Tự luận...",

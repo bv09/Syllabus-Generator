@@ -281,7 +281,7 @@ def main() -> None:
     sample = parse_syllabus_docx(sample_path) if sample_path.suffix.lower() == ".docx" else load(sample_path)
     plos = [p.strip() for p in a.plos.split(",") if p.strip()] or None
     cons = Constraints.from_dict(json.loads(Path(a.constraints).read_text("utf-8"))) if a.constraints else None
-    retr = rag.build_retriever(a.corpus, use_dense=False) if a.corpus else None
+    retr = rag.build_retriever(a.corpus, use_dense=False, course=s.info.code) if a.corpus else None
 
     jl = None
     if not a.no_judge:

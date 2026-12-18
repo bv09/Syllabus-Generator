@@ -547,10 +547,10 @@ class SyllabusWebService:
         t.start()
         return job
 
-    def _prepare_retriever(self, use_dense: bool, emit):
+    def _prepare_retriever(self, use_dense: bool, emit, course: str | None = None):
         if not self.corpus_dir.is_dir():
             return None
-        retr = rag.build_retriever(self.corpus_dir, use_dense=use_dense)
+        retr = rag.build_retriever(self.corpus_dir, use_dense=use_dense, course=course)
         if retr and retr.embed_fn:
             try:
                 retr.embed_fn(["test"])
@@ -586,8 +586,8 @@ class SyllabusWebService:
                         emit(f"[PDF] Gợi ý {len(suggested_chapters)} chương từ tài liệu.")
 
             use_dense = not bool(opts.get("no_dense", False))
-            emit(f"[RAG] Đang nạp corpus từ '{self.corpus_dir.name}'...")
-            retr = self._prepare_retriever(use_dense=use_dense, emit=emit)
+            emit(f"[RAG] Đang nạp corpus cho {info.code} từ '{self.corpus_dir.name}'...")
+            retr = self._prepare_retriever(use_dense=use_dense, emit=emit, course=info.code)
             n_chunks = len(retr.chunks) if retr else 0
             mode = "Hybrid: BM25 + Dense" if (retr and retr.embed_fn) else ("BM25-only" if retr else "không có RAG")
             emit(f"[RAG] Đã nạp {n_chunks} đoạn trích ({mode}).")
@@ -669,7 +669,7 @@ class SyllabusWebService:
             plos = cfg.get("plos") or None
             n_ch = cfg.get("num_chapters") or len(syl.chapters)
             cons = Constraints.from_dict(cfg.get("constraints")) if cfg.get("constraints") else None
-            retr = rag.build_retriever(self.corpus_dir, use_dense=False) if self.corpus_dir.is_dir() else None
+            retr = rag.build_retriever(self.corpus_dir, use_dense=False, course=code) if self.corpus_dir.is_dir() else None
             sample_name = (opts.get("sample_name") or "").strip() or None
             use_judge = bool(opts.get("use_judge", False))
             rep = self._run_evaluation(
@@ -763,7 +763,7 @@ class SyllabusWebService:
             use_dense = not bool(opts.get("no_dense", False))
 
             emit(f"[RAG] Đang nạp corpus cho ngân hàng đề {code}...")
-            retr = self._prepare_retriever(use_dense=use_dense, emit=emit)
+            retr = self._prepare_retriever(use_dense=use_dense, emit=emit, course=code)
             resolved_style = gen_exam.detect_exam_style(syl) if style == "auto" else style
             emit(
                 f"[LLM] Đang sinh {n_quiz} câu Quiz & {n_written} câu Tự luận "

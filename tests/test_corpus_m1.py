@@ -99,6 +99,27 @@ def test_course_detected_from_path(tmp_path):
     assert all(c.course is None for c in shared_chunks)
 
 
+def test_load_corpus_and_build_retriever_scoped_by_course(tmp_path):
+    """Nạp corpus theo môn chỉ lấy đúng môn đó + _shared, bỏ qua môn khác."""
+    _make_corpus(tmp_path, {
+        "IT4172/books/sig.txt": "Xử lý tín hiệu rời rạc",
+        "IT4172/ref/book.txt": "Oppenheim. Signal Processing.",
+        "IT3170/books/algo.txt": "Thuật toán tham lam",
+        "_shared/plo/plo.txt": "PLO chung",
+    })
+    chunks_all = load_corpus(tmp_path)
+    assert {c.course for c in chunks_all} == {"IT4172", "IT3170", None}
+
+    chunks_4172 = load_corpus(tmp_path, course="IT4172")
+    assert {c.course for c in chunks_4172} == {"IT4172", None}
+    assert not any(c.source == "algo.txt" for c in chunks_4172)
+
+    retr_4172 = src.rag.build_retriever(tmp_path, use_dense=False, course="it4172")
+    assert retr_4172 is not None
+    assert {c.course for c in retr_4172.chunks} == {"IT4172", None}
+    assert len(retr_4172.chunks) == 3
+
+
 # --- M3: prompts.py ---
 
 def test_prompts_system():

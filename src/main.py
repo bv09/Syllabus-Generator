@@ -40,7 +40,7 @@ if a.pdfs:
         reports, suggested_chapters = ingest_pdfs(pdf_files, info.code, Path(a.corpus))
         print_ingest_report(reports, suggested_chapters)
 
-retr = rag.build_retriever(a.corpus)
+retr = rag.build_retriever(a.corpus, course=info.code)
 n_chunks = len(retr.chunks) if retr else 0
 mode = "Hybrid: BM25 + Dense" if (retr and retr.embed_fn) else "BM25-only"
 print(f"[RAG] Đã nạp thành công {n_chunks} đoạn trích từ '{a.corpus}' ({mode})", flush=True)

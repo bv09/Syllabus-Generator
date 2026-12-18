@@ -197,13 +197,17 @@ def _detect_course(path: Path, corpus_root: Path) -> str | None:
     return None
 
 
-def load_corpus(directory: str | Path) -> list[Chunk]:
+def load_corpus(directory: str | Path, course: str | None = None) -> list[Chunk]:
     from schema import Syllabus  # import muộn để tránh vòng lặp
 
+    target_course = course.strip().upper() if course else None
     chunks: list[Chunk] = []
     corpus_root = Path(directory)
     for p in sorted(corpus_root.rglob("*")):
         if not p.is_file() or p.name.startswith("~$"):
+            continue
+        file_course = _detect_course(p, corpus_root)
+        if target_course and file_course and file_course.upper() != target_course:
             continue
         ext, stem = p.suffix.lower(), p.stem
 
@@ -219,19 +223,16 @@ def load_corpus(directory: str | Path) -> list[Chunk]:
         except ValueError:
             pass
 
-        # Suy ra course code
-        course = _detect_course(p, corpus_root)
-
         if ext in (".txt", ".md"):
             text = p.read_text(encoding="utf-8")
             kind = dir_kind if dir_kind is not None else _kind_from_name(stem)
             if kind == REFERENCE:
                 lines = [x.strip(" -*\t") for x in text.splitlines()
                          if x.strip() and not x.lstrip().startswith("#")]
-                chunks += [Chunk(f"{stem}:{i}", ln, REFERENCE, p.name, course=course)
+                chunks += [Chunk(f"{stem}:{i}", ln, REFERENCE, p.name, course=file_course)
                            for i, ln in enumerate(lines)]
             else:
-                chunks += [Chunk(f"{stem}:{i}", w, kind, p.name, course=course)
+                chunks += [Chunk(f"{stem}:{i}", w, kind, p.name, course=file_course)
                            for i, w in enumerate(_window(text))]
         elif ext == ".pdf":
             # Chunk PDF (text extraction)
@@ -250,7 +251,7 @@ def load_corpus(directory: str | Path) -> list[Chunk]:
                 if ch_num is not None:
                     meta["chapter"] = ch_num
                 for i, w in enumerate(_window(full_text)):
-                    chunks.append(Chunk(f"{stem}:{i}", w, kind, p.name, course=course,
+                    chunks.append(Chunk(f"{stem}:{i}", w, kind, p.name, course=file_course,
                                         meta={**meta}))
             except Exception as e:  # noqa: BLE001
                 print(f"[rag] bỏ qua PDF {p.name}: {e}")
@@ -268,10 +269,14 @@ def load_corpus(directory: str | Path) -> list[Chunk]:
     return chunks
 
 
-def build_retriever(directory: str | Path | None, use_dense: bool = True) -> Retriever | None:
+def build_retriever(
+    directory: str | Path | None,
+    use_dense: bool = True,
+    course: str | None = None,
+) -> Retriever | None:
     if not directory or not Path(directory).exists():
         return None
-    chunks = load_corpus(directory)
+    chunks = load_corpus(directory, course=course)
     if not chunks:
         return None
     embed_fn = None
