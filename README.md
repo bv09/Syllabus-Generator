@@ -6,7 +6,7 @@ Hệ thống tự động biên soạn **đề cương chi tiết học phần s
 
 ## 1. Tính Năng Chính
 
-- **Inference-time Hybrid RAG (không fine-tune):** Kết hợp BM25+ (tách từ Unicode NFC + Unigram/Bigram tiếng Việt) và Dense Cosine Embedding (`bge-m3` qua Ollama hoặc OpenAI-compatible API) bằng Reciprocal Rank Fusion ($k=60$). Tự động phân lập tài liệu theo mã học phần (`course`) và loại bỏ đề cương cũ cùng mã môn để chống rò rỉ đáp án.
+- **Inference-time Hybrid RAG (không fine-tune):** Kết hợp Okapi BM25 (tách từ Unicode NFC + Unigram/Bigram tiếng Việt, `k1=1.5, b=0.75`) và Dense Cosine Embedding (`bge-m3` qua Ollama hoặc OpenAI-compatible API) bằng Reciprocal Rank Fusion ($k=60$). Bộ truy hồi (`load_corpus()` / `build_retriever()`) lọc phân lập theo mã học phần (`course`) ngay từ bước đọc đĩa (chỉ nạp `corpus/<MÃ>/` + `corpus/_shared/`), giảm gần một nửa chi phí đọc PDF và embedding khi kho chứa nhiều môn, đồng thời loại bỏ đề cương cũ cùng mã môn để chống rò rỉ đáp án.
 - **Pipeline sinh 4 giai đoạn & Tự sửa lỗi:** Sinh tuần tự **A (Mô tả & CLO) → B (Các chương) → C (Đánh giá & Blueprint) → D (Tài liệu tham khảo)** kèm tự động gán bậc Bloom theo Anderson & Krathwohl (2001), tự sửa ký tự backslash LaTeX khi parse JSON và retry tối đa 3 lần khi vi phạm ràng buộc.
 - **Khóa cứng trường đào tạo & 0% bịa tài liệu tham khảo:** Các trường quản lý (`code`, `credits`, `workload`, `plos`, `assessments[].name/weight/timing/methods`) lấy trực tiếp từ `inputs/<MÃ>.json`. Tài liệu tham khảo chỉ chọn ID có thật trong `corpus/<MÃ>/ref/`; nếu trống trả về `[]` và ghi chú nhắc giảng viên bổ sung.
 - **Kiểm định kép 40/60 & Đối chiếu mẫu (`C1`):**
@@ -17,7 +17,7 @@ Hệ thống tự động biên soạn **đề cương chi tiết học phần s
   - Sinh **Quiz giữa kỳ** (giới hạn nửa đầu học phần, cân bằng đáp án A/B/C/D, phân hóa độ khó CLO) và **Kiểm tra viết cuối kỳ** (phủ đủ toàn kỳ kèm đáp án và barem chấm điểm thang 10), tự nhận diện phong cách câu hỏi theo mô tả môn (`--style auto`: `math`, `code`, `design`).
 - **Web Studio (FastAPI) & Tích hợp Moodle 5.0 (Pure Moodle XML):**
   - Giao diện web 1 trang 4 khối cùng **17 REST API** (`/api/*`, Swagger `/docs`), hỗ trợ kéo-thả nạp PDF nhanh qua threadpool (lấy mẫu 20 trang kiểm tra scan), chỉnh sửa tài liệu dùng chung `corpus/_shared/` qua nút **`Tài liệu chung (_shared)`**.
-  - Xuất 1 file `<MÃ>_moodle_questions.xml` sạch (2 danh mục: *Giữa kỳ - Trắc nghiệm* & *Cuối kỳ - Tự luận*), **không cần Token/Admin/plugin PHP**, tự chuẩn hóa MathJax `\(...\)`/`\[...\]`, `<pre><code>` và chặn lỗi bộ lọc emoticon trên Moodle 5.0 (như `x(n)`).
+  - Xuất 1 file `<MÃ>_moodle_questions.xml` sạch (2 danh mục: *Giữa kỳ - Trắc nghiệm* & *Cuối kỳ - Tự luận*), **không cần cài plugin PHP hay cấu hình API token phía máy chủ**, tự chuẩn hóa MathJax `\(...\)`/`\[...\]`, `<pre><code>` và chặn lỗi bộ lọc emoticon trên Moodle 5.0 (như `x(n)`, `O(n)`).
 
 ---
 
@@ -26,8 +26,8 @@ Hệ thống tự động biên soạn **đề cương chi tiết học phần s
 ```
 inputs/<MÃ>.json (+ PDF giáo trình)
         │
-        ▼  pdf_ingest.py ──▶ corpus/<MÃ>/books/ (phát hiện scan & bookmark)
-  rag.py (BM25+ + bge-m3 Cosine, RRF k=60, lọc 4 lớp theo mã học phần)
+        ▼  pdf_ingest.py ──▶ corpus/<MÃ>/books/ (trích xuất văn bản & phát hiện scan)
+  rag.py (Okapi BM25 + bge-m3 Cosine, RRF k=60, nạp đĩa phân lập theo mã học phần)
         │
         ▼  generate.py (4 giai đoạn + validator rubric.py + retry khi lỗi)
         ├─ A. Mô tả & CLO   ──▶ bloom.py gán bloom_level bằng code
@@ -58,19 +58,19 @@ pip install -r requirements.txt
 ### Cấu hình biến môi trường (`.env`)
 ```env
 # 1. Model sinh nội dung (Google AI Studio / Groq / OpenRouter / OpenAI-compatible)
-LLM_API_KEY =...(Key)
+LLM_API_KEY=your_api_key_here
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_MODEL=gemini-3.5-flash-lite
 
 # 2. Model chấm điểm LLM-Judge (nên KHÁC họ model sinh; bỏ trống URL/KEY nếu dùng chung provider)
-LLM_JUDGE_API_KEY=...(Key)
-LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1 #(khuyên dùng nếu không được chuyển quả openrouter)
+LLM_JUDGE_API_KEY=your_judge_api_key_here
+LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1 # Groq hoặc OpenRouter (OpenAI-compatible)
 LLM_JUDGE_MODEL=openai/gpt-oss-120b
 
 # 3. Embedding cho Hybrid RAG (tùy chọn; bỏ trống nếu chỉ dùng BM25)
 LLM_EMBED_MODEL=bge-m3
 LLM_EMBED_BASE_URL=http://localhost:11434/v1
-#Lưu ý nhớ bật Ollama và tải model bge-m3 
+# Lưu ý: bật Ollama và chạy "ollama pull bge-m3" trước khi dùng Dense RAG
 LLM_TIMEOUT=120
 ```
 
@@ -139,14 +139,14 @@ python src/eval_with_sample.py outputs/<MÃ>/<MÃ>.json --sample eval/samples/<M
 # Mặc định: 50 câu Quiz giữa kỳ (nửa đầu chương), 10 câu Tự luận cuối kỳ (phủ cả kỳ, dồn chương trọng tâm)
 python src/gen_exam.py outputs/<MÃ>/<MÃ>.json --corpus corpus --quiz 50 --written 10
 
-# Tùy chỉnh kích thước batch, phong cách câu hỏi hoặc chỉ dùng BM25+ (không gọi embedding)
+# Tùy chỉnh kích thước batch, phong cách câu hỏi hoặc chỉ dùng BM25 (không gọi embedding)
 python src/gen_exam.py outputs/<MÃ>/<MÃ>.json --corpus corpus --batch-size 10 --style code --no-dense
 ```
 Các cờ chính của `src/gen_exam.py`:
 - `--quiz` *(mặc định `50`)*, `--written` *(mặc định `10`)*, `--batch-size` *(mặc định `15`)*
-- `--style {auto,math,code,design}` *(mặc định `auto` tự nhận diện từ mô tả môn)*
+- `--style {auto,math,code,design}` *(mặc định `auto` tự nhận diện từ mô tả môn; fallback `general` khi không thuộc ba nhóm trên)*
 - `--quiz-applied-ratio` *(mặc định `0.5`)*, `--written-applied-ratio` *(mặc định `0.8`)*
-- `--no-dense`: chỉ dùng BM25+, không gọi model embedding
+- `--no-dense`: chỉ dùng BM25, không gọi model embedding
 
 Kết quả lưu tại `outputs/<MÃ>/`: `<MÃ>_exam.json`, `<MÃ>_quiz.docx`, `<MÃ>_written.docx`.
 
@@ -169,8 +169,7 @@ syllabus-gen/
 │   ├── _shared/                    # Tài liệu dùng chung mặc định trên Git (plo/, reg/)
 │   └── <MÃ_MÔN>/                   # Tài liệu riêng do người dùng nạp (bị bỏ qua trên Git)
 │       ├── books/                  # PDF giáo trình / slide bài giảng
-│       ├── ref/                    # Danh mục tài liệu tham khảo (mỗi dòng 1 cuốn)
-│       └── toc/                    # Mục lục giáo trình (tùy chọn)
+│       └── ref/                    # Danh mục tài liệu tham khảo (mỗi dòng 1 cuốn)
 ├── docker/
 │   └── moodle/
 │       └── docker-compose.yml      # Moodle 5.0 + MariaDB local để kiểm thử import XML
@@ -182,7 +181,7 @@ syllabus-gen/
 ├── inputs/                         # Mặc định chỉ gồm template_input.json (<MÃ>.json riêng bị bỏ qua trên Git)
 ├── outputs/<MÃ_MÔN>/               # Tự sinh khi chạy (JSON/DOCX, báo cáo chấm, đề thi & XML; bỏ qua trên Git)
 ├── templates/
-│   └── syllabus_template.docx      # Template Word để docxtpl điền đề cương
+│   └── syllabus_template.docx      # Template Word chuẩn HUST để docxtpl điền đề cương (bảng ma trận đánh giá tự co giãn theo số CLO)
 ├── src/
 │   ├── web/                        # Frontend tĩnh 1 trang cho Web Studio (index.html, app.js, styles.css)
 │   ├── web_app.py                  # FastAPI REST API (17 endpoints + Swagger /docs)
@@ -192,9 +191,9 @@ syllabus-gen/
 │   ├── generate.py                 # Pipeline sinh đề cương 4 giai đoạn kèm validator & retry
 │   ├── gen_exam.py                 # Sinh bộ câu hỏi Trắc nghiệm & Tự luận theo ma trận + RAG -> .docx
 │   ├── prompts.py                  # Prompt cho 4 giai đoạn sinh đề cương & Judge
-│   ├── rag.py                      # Hybrid Retriever (BM25+ + Dense Cosine RRF k=60) & phân lập theo môn
-│   ├── pdf_ingest.py               # Nạp PDF vào corpus, phát hiện scan & bookmark chương
-│   ├── bloom.py                    # Từ điển động từ Bloom A&K 2001 & trần phương pháp đánh giá
+│   ├── rag.py                      # Hybrid Retriever (Okapi BM25 + Dense Cosine RRF k=60) & nạp đĩa phân lập theo môn
+│   ├── pdf_ingest.py               # Nạp PDF vào corpus, trích xuất văn bản & cảnh báo bản scan
+│   ├── bloom.py                    # Quy tắc kiểm tra CLO theo thang Bloom sửa đổi (A&K, 2001) & trần phương pháp đánh giá
 │   ├── rubric.py                   # 9 tiêu chí xác định & tổng hợp điểm 40/60
 │   ├── judge.py                    # LLM-as-Judge chấm trừ điểm thang 0-10 cho L1-L3
 │   ├── evaluate.py                 # CLI chấm đề cương bằng Rubric + LLM-judge (ngữ cảnh corpus)
@@ -231,4 +230,5 @@ Tổng điểm $= 0.40 \times \text{Điểm Cấu Trúc} + 0.60 \times \text{Đi
 - Hệ thống mới đánh giá thử nghiệm trên một số học phần ngành CNTT, chưa kiểm thực rộng rãi trên nhiều học phần ngoài khối IT.
 - Bộ sinh đề thi hiện hỗ trợ **Trắc nghiệm (Quiz)** và **Kiểm tra viết (Written)**; chưa sinh bài thực hành **Lab** hoặc đề tài **Project**.
 - Giáo trình PDF bản scan ảnh thuần (không có lớp text) hiện mới dừng ở cảnh báo `SCAN`, chưa tích hợp OCR tự động.
-- Câu hỏi tính toán/thuật toán sinh bởi LLM vẫn cần giảng viên rà soát đáp số cuối cùng (*Human-in-the-loop*) trước khi tổ chức thi chính thức.
+- Với giáo trình PDF dạng một tệp gộp dày không tách chương, độ ổn định phân bổ chương phụ thuộc đáng kể vào từ khóa gợi ý `hint` hơn so với bộ slide tách theo từng tuần/chương.
+- Phụ thuộc giới hạn lưu lượng (*rate limit*) của API mô hình bên thứ ba; khi dùng mô hình nhẹ để tối ưu chi phí và tốc độ, đầu ra JSON tiếng Việt dài thỉnh thoảng xuất hiện lỗi trượt token hoặc ký tự mã hóa bất thường (quan sát rải rác 2/6 lượt chạy thực nghiệm), nên luôn cần giảng viên rà soát cuối cùng (*Human-in-the-loop*) trước khi ban hành đề cương hoặc tổ chức thi chính thức.
