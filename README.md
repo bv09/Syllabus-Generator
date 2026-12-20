@@ -64,13 +64,13 @@ LLM_MODEL=gemini-3.5-flash-lite
 
 # 2. Model chấm điểm LLM-Judge (nên KHÁC họ model sinh; bỏ trống URL/KEY nếu dùng chung provider)
 LLM_JUDGE_API_KEY=...(Key)
-LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1
+LLM_JUDGE_BASE_URL=https://api.groq.com/openai/v1 #(khuyên dùng nếu không được chuyển quả openrouter)
 LLM_JUDGE_MODEL=openai/gpt-oss-120b
 
 # 3. Embedding cho Hybrid RAG (tùy chọn; bỏ trống nếu chỉ dùng BM25)
 LLM_EMBED_MODEL=bge-m3
 LLM_EMBED_BASE_URL=http://localhost:11434/v1
-
+#Lưu ý nhớ bật Ollama và tải model bge-m3 
 LLM_TIMEOUT=120
 ```
 
